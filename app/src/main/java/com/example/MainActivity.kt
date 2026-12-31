@@ -6,7 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
 import android.view.KeyEvent
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -38,11 +38,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.accessibility.AccessibilitySuiteApp
 import com.example.activitycenter.ActivityCenterApp
 import com.example.aidesktop.AiDesktopApp
+import com.example.cloudstorage.CloudStorageApp
+import com.example.diagramstudio.DiagramStudioApp
+import com.example.habits.HabitTrackerApp
+import com.example.localserver.LocalServerApp
+import com.example.mindmap.MindMapApp
+import com.example.personalization.PersonalizationStudioApp
+import com.example.planner.DailyPlannerApp
+import com.example.pomodoro.PomodoroApp
+import com.example.security.SecurityPrivacyCenterApp
+import com.example.widgetsstudio.WidgetsStudioApp
+import com.example.windowmanagerpro.WindowManagerProApp
 import com.example.appsuggestions.SmartSuggestionsApp
 import com.example.browser.LtBrowserApp
 import com.example.builtinapps.CalculatorApp
@@ -115,7 +130,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val viewModel: LauncherViewModel by viewModels()
 
@@ -129,8 +144,14 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
-            MyApplicationTheme(darkTheme = darkTheme, accentPreset = settings.accentPreset) {
-                LauncherRootScreen(viewModel = viewModel)
+            val currentDensity = LocalDensity.current
+            val scaledDensity = remember(currentDensity, settings.a11yFontScale) {
+                Density(currentDensity.density, currentDensity.fontScale * settings.a11yFontScale)
+            }
+            CompositionLocalProvider(LocalDensity provides scaledDensity) {
+                MyApplicationTheme(darkTheme = darkTheme, accentPreset = settings.accentPreset) {
+                    LauncherRootScreen(viewModel = viewModel)
+                }
             }
         }
     }
@@ -252,6 +273,17 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
     val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
     val desktopTimeline by viewModel.desktopTimeline.collectAsStateWithLifecycle()
     val diagnosticReports by viewModel.diagnosticReports.collectAsStateWithLifecycle()
+    val vaultFiles by viewModel.vaultFiles.collectAsStateWithLifecycle()
+    val backupRecords by viewModel.backupRecords.collectAsStateWithLifecycle()
+    val plannerTasks by viewModel.plannerTasks.collectAsStateWithLifecycle()
+    val habits by viewModel.habits.collectAsStateWithLifecycle()
+    val habitCheckins by viewModel.habitCheckins.collectAsStateWithLifecycle()
+    val pomodoroSessions by viewModel.pomodoroSessions.collectAsStateWithLifecycle()
+    val desktopWidgets by viewModel.desktopWidgets.collectAsStateWithLifecycle()
+    val windowLayouts by viewModel.windowLayouts.collectAsStateWithLifecycle()
+    val diagramProjects by viewModel.diagramProjects.collectAsStateWithLifecycle()
+    val mindMapProjects by viewModel.mindMapProjects.collectAsStateWithLifecycle()
+    val localServerLogs by viewModel.localServerLogs.collectAsStateWithLifecycle()
     val activeWorkspaceName = remember(workspaces, settings.activeWorkspaceId) {
         workspaces.firstOrNull { it.id == settings.activeWorkspaceId }?.name ?: "Personal"
     }
@@ -774,6 +806,128 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                                 onRestoreSnapshot = { viewModel.restoreTimelineSnapshot(it) },
                                 onDeleteEntry = { viewModel.deleteTimelineItem(it) },
                                 onClearAll = { viewModel.clearTimeline() },
+                            )
+                            // Ultimate Experience 3.0 Modules
+                            WindowType.SECURITY_PRIVACY -> SecurityPrivacyCenterApp(
+                                settings = settings,
+                                vaultFiles = vaultFiles,
+                                onSaveAppLockConfig = { en, t, m -> viewModel.saveAppLockConfig(en, t, m) },
+                                onUpsertVaultFile = { viewModel.upsertVaultFile(it) },
+                                onDeleteVaultFile = { viewModel.deleteVaultFile(it) },
+                                onClearHistory = {
+                                    viewModel.clearActivities()
+                                    viewModel.clearTimeline()
+                                },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.CLOUD_STORAGE -> CloudStorageApp(
+                                backupRecords = backupRecords,
+                                onExportBackupJson = { viewModel.exportBackupJson() },
+                                onImportBackupJson = { viewModel.importBackupJson(it) },
+                                onInsertBackupRecord = { viewModel.insertBackupRecord(it) },
+                                onDeleteBackupRecord = { viewModel.deleteBackupRecord(it) },
+                                onOpenNearbyShare = { viewModel.openWindow(WindowType.NEARBY_SHARE) },
+                                onOpenQrScanner = { viewModel.openWindow(WindowType.QR_SCANNER) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.DAILY_PLANNER -> DailyPlannerApp(
+                                tasks = plannerTasks,
+                                onUpsertTask = { viewModel.upsertPlannerTask(it) },
+                                onDeleteTask = { viewModel.deletePlannerTask(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.HABIT_TRACKER -> HabitTrackerApp(
+                                habits = habits,
+                                checkins = habitCheckins,
+                                onUpsertHabit = { viewModel.upsertHabit(it) },
+                                onDeleteHabit = { viewModel.deleteHabit(it) },
+                                onToggleCheckin = { id, d, c -> viewModel.toggleHabitCheckin(id, d, c) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.POMODORO -> PomodoroApp(
+                                state = uiState.pomodoroTimer,
+                                sessions = pomodoroSessions,
+                                focusMin = settings.pomodoroFocusMin,
+                                shortMin = settings.pomodoroShortBreakMin,
+                                longMin = settings.pomodoroLongBreakMin,
+                                sessionsBeforeLong = settings.pomodoroSessionsBeforeLong,
+                                dailyGoal = settings.pomodoroDailyGoal,
+                                soundEnabled = settings.pomodoroSoundEnabled,
+                                onSelectMode = { viewModel.selectPomodoroMode(it) },
+                                onStart = { viewModel.startPomodoro() },
+                                onPause = { viewModel.pausePomodoro() },
+                                onResume = { viewModel.resumePomodoro() },
+                                onStop = { viewModel.stopPomodoro() },
+                                onReset = { viewModel.resetPomodoro() },
+                                onSkipBreak = { viewModel.skipPomodoroBreak() },
+                                onSaveConfig = { f, s, l, b, g, snd -> viewModel.savePomodoroConfig(f, s, l, b, g, snd) },
+                                onClearSessions = { viewModel.clearPomodoroSessions() },
+                            )
+                            WindowType.WIDGETS_STUDIO -> WidgetsStudioApp(
+                                widgets = desktopWidgets,
+                                onUpsertWidget = { viewModel.upsertDesktopWidget(it) },
+                                onDeleteWidget = { viewModel.deleteDesktopWidget(it) },
+                                onClearWidgets = { viewModel.clearDesktopWidgets() },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.WINDOW_MANAGER_PRO -> WindowManagerProApp(
+                                openWindows = uiState.windows,
+                                savedLayouts = windowLayouts,
+                                windowOpacity = settings.windowOpacity,
+                                windowCornerRadiusDp = settings.windowCornerRadiusDp,
+                                windowShadowEnabled = settings.windowShadowEnabled,
+                                onFocusWindow = { viewModel.focusWindow(it) },
+                                onSnapWindow = { id, snap -> viewModel.applyWindowSnap(id, snap) },
+                                onCloseWindow = { viewModel.closeWindow(it) },
+                                onSaveCurrentLayout = { viewModel.saveCurrentWindowLayout(it) },
+                                onRestoreLayout = { viewModel.restoreWindowLayout(it) },
+                                onDeleteLayout = { viewModel.deleteWindowLayout(it) },
+                                onUpdateAppearance = { op, r, sh -> viewModel.setWindowAppearance(op, r, sh) },
+                            )
+                            WindowType.ACCESSIBILITY_SUITE -> AccessibilitySuiteApp(
+                                settings = settings,
+                                onSaveA11y = { fs, hc, rm, sd, lt, vf -> viewModel.saveAccessibilityConfig(fs, hc, rm, sd, lt, vf) },
+                                onSetIconSize = { viewModel.setIconSize(it) },
+                                onSetAnimationsEnabled = { viewModel.setAnimationsEnabled(it) },
+                                onSetKeyboardShortcutsEnabled = { viewModel.setKeyboardShortcutsEnabled(it) },
+                                onOpenKeyboardGuide = { viewModel.openWindow(WindowType.KEYBOARD_SHORTCUTS) },
+                            )
+                            WindowType.PERSONALIZATION_STUDIO -> PersonalizationStudioApp(
+                                settings = settings,
+                                onSetThemeMode = { viewModel.setThemeMode(it) },
+                                onSetAccentPreset = { viewModel.setAccentPreset(it) },
+                                onSetIconSize = { viewModel.setIconSize(it) },
+                                onSetTaskbarAlignment = { viewModel.setTaskbarAlignment(it) },
+                                onSetTaskbarVisible = { viewModel.setTaskbarVisible(it) },
+                                onSetTaskbarAutoHide = { viewModel.setTaskbarAutoHide(it) },
+                                onSetUse24HourClock = { viewModel.setUse24HourClock(it) },
+                                onSetWallpaperPreset = { viewModel.setWallpaperPreset(it) },
+                                onPickCustomWallpaper = { viewModel.applyCustomWallpaperUri(it) },
+                                onSaveMetrics = { h, op, sp -> viewModel.savePersonalizationMetrics(h, op, sp) },
+                                onImportThemeJson = { viewModel.importThemeJson(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.DIAGRAM_STUDIO -> DiagramStudioApp(
+                                projects = diagramProjects,
+                                onUpsertProject = { viewModel.upsertDiagramProject(it) },
+                                onDeleteProject = { viewModel.deleteDiagramProject(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.MIND_MAP -> MindMapApp(
+                                projects = mindMapProjects,
+                                onUpsertProject = { viewModel.upsertMindMapProject(it) },
+                                onDeleteProject = { viewModel.deleteMindMapProject(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.LOCAL_SERVER -> LocalServerApp(
+                                logs = localServerLogs,
+                                configuredPort = settings.localServerPort,
+                                autoStop = settings.localServerAutoStop,
+                                onSaveConfig = { p, a -> viewModel.saveLocalServerConfig(p, a) },
+                                onLog = { lvl, msg -> viewModel.logLocalServer(lvl, msg) },
+                                onClearLogs = { viewModel.clearLocalServerLogs() },
+                                onOpenUrlInBrowser = { viewModel.openUrlInBrowser(it) },
+                                onToast = { viewModel.showToast(it) },
                             )
                         }
                     }

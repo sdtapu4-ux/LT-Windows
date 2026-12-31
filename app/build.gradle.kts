@@ -117,8 +117,10 @@ dependencies {
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
-  // Open-source Apache-2.0 offline QR/barcode decoder for LT QR Scanner (zero Play Services needed)
+  // Open-source Apache-2.0 offline QR/barcode decoder for LT QR Scanner & v3 QR generation
   implementation("com.google.zxing:core:3.5.3")
+  // AndroidX Biometric for optional App Lock & Vault authentication
+  implementation("androidx.biometric:biometric:1.1.0")
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

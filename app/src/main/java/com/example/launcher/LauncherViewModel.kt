@@ -32,7 +32,21 @@ import com.example.database.OfficeDocumentEntity
 import com.example.database.StickyNoteEntity
 import com.example.database.StudioProjectEntity
 import com.example.database.WorkspaceEntity
+import com.example.database.BackupRecordEntity
+import com.example.database.DesktopWidgetConfigEntity
+import com.example.database.DiagramProjectEntity
+import com.example.database.HabitCheckinEntity
+import com.example.database.HabitEntity
+import com.example.database.LocalServerLogEntity
+import com.example.database.MindMapProjectEntity
+import com.example.database.PlannerTaskEntity
+import com.example.database.PomodoroSessionEntity
+import com.example.database.VaultFileEntity
+import com.example.database.WindowLayoutEntity
+import com.example.pomodoro.PomodoroTimerState
+import com.example.pomodoro.playPomodoroChime
 import kotlinx.coroutines.flow.Flow
+import org.json.JSONArray
 import org.json.JSONObject
 import com.example.datastore.CalendarEventItem
 import com.example.datastore.ClipboardEntry
@@ -99,6 +113,7 @@ data class LauncherUiState(
     val activeDesktopIndex: Int = 0,
     val isLockOverlayVisible: Boolean = false,
     val focusTimer: FocusTimerState = FocusTimerState(),
+    val pomodoroTimer: PomodoroTimerState = PomodoroTimerState(),
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -140,6 +155,31 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val diagnosticReports: StateFlow<List<DiagnosticReportEntity>> = roomRepository.diagnosticReports
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // Ultimate Experience 3.0 StateFlows
+    val vaultFiles: StateFlow<List<VaultFileEntity>> = roomRepository.vaultFiles
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val backupRecords: StateFlow<List<BackupRecordEntity>> = roomRepository.backupRecords
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val plannerTasks: StateFlow<List<PlannerTaskEntity>> = roomRepository.plannerTasks
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val habits: StateFlow<List<HabitEntity>> = roomRepository.habits
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val habitCheckins: StateFlow<List<HabitCheckinEntity>> = roomRepository.habitCheckins
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val pomodoroSessions: StateFlow<List<PomodoroSessionEntity>> = roomRepository.pomodoroSessions
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val desktopWidgets: StateFlow<List<DesktopWidgetConfigEntity>> = roomRepository.desktopWidgets
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val windowLayouts: StateFlow<List<WindowLayoutEntity>> = roomRepository.windowLayouts
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val diagramProjects: StateFlow<List<DiagramProjectEntity>> = roomRepository.diagramProjects
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val mindMapProjects: StateFlow<List<MindMapProjectEntity>> = roomRepository.mindMapProjects
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val localServerLogs: StateFlow<List<LocalServerLogEntity>> = roomRepository.localServerLogs
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private var pomodoroJob: Job? = null
 
     val browserController = LtBrowserController(
         context = application,
@@ -1364,4 +1404,182 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         roomRepository.clearDiagnosticReports()
         showToast("Diagnostic history cleared")
     }
+
+    // ==================== ULTIMATE EXPERIENCE 3.0 ACTIONS ====================
+
+    // Security & Vault
+    fun saveAppLockConfig(enabled: Boolean, timeoutMin: Int, modules: Set<String>) = viewModelScope.launch {
+        prefsRepository.setAppLockConfig(enabled, timeoutMin, modules)
+    }
+    fun upsertVaultFile(file: VaultFileEntity) = viewModelScope.launch { roomRepository.upsertVaultFile(file) }
+    fun deleteVaultFile(id: String) = viewModelScope.launch { roomRepository.deleteVaultFile(id) }
+
+    // Backup History
+    fun insertBackupRecord(record: BackupRecordEntity) = viewModelScope.launch { roomRepository.insertBackupRecord(record) }
+    fun deleteBackupRecord(id: Long) = viewModelScope.launch { roomRepository.deleteBackupRecord(id) }
+
+    // Daily Planner
+    fun upsertPlannerTask(task: PlannerTaskEntity) = viewModelScope.launch { roomRepository.upsertPlannerTask(task) }
+    fun deletePlannerTask(id: String) = viewModelScope.launch { roomRepository.deletePlannerTask(id) }
+
+    // Habit Tracker
+    fun upsertHabit(habit: HabitEntity) = viewModelScope.launch { roomRepository.upsertHabit(habit) }
+    fun deleteHabit(id: String) = viewModelScope.launch { roomRepository.deleteHabit(id) }
+    fun toggleHabitCheckin(habitId: String, dateIso: String, completed: Boolean) = viewModelScope.launch {
+        roomRepository.setHabitCheckin(habitId, dateIso, completed)
+    }
+
+    // Pomodoro Timer
+    private fun pomodoroDurationSeconds(mode: String): Int {
+        val s = settings.value
+        val mins = when (mode) {
+            "SHORT_BREAK" -> s.pomodoroShortBreakMin
+            "LONG_BREAK" -> s.pomodoroLongBreakMin
+            else -> s.pomodoroFocusMin
+        }
+        return mins * 60
+    }
+
+    fun selectPomodoroMode(mode: String) {
+        pomodoroJob?.cancel()
+        val secs = pomodoroDurationSeconds(mode)
+        _uiState.update {
+            it.copy(pomodoroTimer = it.pomodoroTimer.copy(mode = mode, isRunning = false, isPaused = false, totalSeconds = secs, remainingSeconds = secs))
+        }
+    }
+
+    fun startPomodoro() {
+        pomodoroJob?.cancel()
+        val cur = _uiState.value.pomodoroTimer
+        val secs = if (cur.remainingSeconds > 0) cur.remainingSeconds else pomodoroDurationSeconds(cur.mode)
+        _uiState.update {
+            it.copy(pomodoroTimer = cur.copy(isRunning = true, isPaused = false, totalSeconds = if (cur.totalSeconds > 0) cur.totalSeconds else secs, remainingSeconds = secs, startedAtMillis = System.currentTimeMillis()))
+        }
+        pomodoroJob = viewModelScope.launch {
+            while (true) {
+                delay(1_000L)
+                val t = _uiState.value.pomodoroTimer
+                if (!t.isRunning) break
+                if (t.isPaused) continue
+                val next = (t.remainingSeconds - 1).coerceAtLeast(0)
+                if (next == 0) {
+                    val dateIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                    val mins = (t.totalSeconds / 60).coerceAtLeast(1)
+                    roomRepository.insertPomodoroSession(PomodoroSessionEntity(mode = t.mode, durationMinutes = mins, completed = true, dateIso = dateIso, startedAtMillis = t.startedAtMillis, endedAtMillis = System.currentTimeMillis()))
+                    if (settings.value.pomodoroSoundEnabled) playPomodoroChime()
+                    val nextCompleted = if (t.mode == "FOCUS") t.completedFocusCount + 1 else t.completedFocusCount
+                    val nextMode = if (t.mode == "FOCUS") {
+                        if (nextCompleted % settings.value.pomodoroSessionsBeforeLong == 0) "LONG_BREAK" else "SHORT_BREAK"
+                    } else "FOCUS"
+                    val nextSecs = pomodoroDurationSeconds(nextMode)
+                    addNotification("Pomodoro complete", "${t.mode.replace("_", " ")} finished! Next: ${nextMode.replace("_", " ")}.")
+                    _uiState.update { it.copy(pomodoroTimer = PomodoroTimerState(mode = nextMode, totalSeconds = nextSecs, remainingSeconds = nextSecs, completedFocusCount = nextCompleted)) }
+                    showToast("Pomodoro complete!")
+                    break
+                } else {
+                    _uiState.update { it.copy(pomodoroTimer = t.copy(remainingSeconds = next)) }
+                }
+            }
+        }
+    }
+
+    fun pausePomodoro() { _uiState.update { it.copy(pomodoroTimer = it.pomodoroTimer.copy(isPaused = true)) } }
+    fun resumePomodoro() { _uiState.update { it.copy(pomodoroTimer = it.pomodoroTimer.copy(isPaused = false)) } }
+    fun stopPomodoro() {
+        pomodoroJob?.cancel()
+        val t = _uiState.value.pomodoroTimer
+        if (t.isRunning) {
+            viewModelScope.launch {
+                val dateIso = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                roomRepository.insertPomodoroSession(PomodoroSessionEntity(mode = t.mode, durationMinutes = (t.totalSeconds / 60).coerceAtLeast(1), completed = false, dateIso = dateIso, startedAtMillis = t.startedAtMillis, endedAtMillis = System.currentTimeMillis()))
+            }
+        }
+        val secs = pomodoroDurationSeconds(t.mode)
+        _uiState.update { it.copy(pomodoroTimer = t.copy(isRunning = false, isPaused = false, totalSeconds = secs, remainingSeconds = secs)) }
+    }
+    fun resetPomodoro() {
+        pomodoroJob?.cancel()
+        val t = _uiState.value.pomodoroTimer
+        val secs = pomodoroDurationSeconds(t.mode)
+        _uiState.update { it.copy(pomodoroTimer = t.copy(isRunning = false, isPaused = false, totalSeconds = secs, remainingSeconds = secs)) }
+    }
+    fun skipPomodoroBreak() = selectPomodoroMode("FOCUS")
+    fun savePomodoroConfig(focusMin: Int, shortMin: Int, longMin: Int, beforeLong: Int, goal: Int, sound: Boolean) = viewModelScope.launch {
+        prefsRepository.setPomodoroConfig(focusMin, shortMin, longMin, beforeLong, goal, sound)
+    }
+    fun clearPomodoroSessions() = viewModelScope.launch { roomRepository.clearPomodoroSessions() }
+
+    // Widgets Studio
+    fun upsertDesktopWidget(widget: DesktopWidgetConfigEntity) = viewModelScope.launch { roomRepository.upsertDesktopWidget(widget) }
+    fun deleteDesktopWidget(id: String) = viewModelScope.launch { roomRepository.deleteDesktopWidget(id) }
+    fun clearDesktopWidgets() = viewModelScope.launch { roomRepository.clearDesktopWidgets() }
+
+    // Window Manager Pro Layouts
+    fun saveCurrentWindowLayout(name: String) = viewModelScope.launch {
+        val arr = JSONArray().apply {
+            _uiState.value.windows.forEach { w ->
+                put(JSONObject().apply {
+                    put("type", w.type.name)
+                    put("snap", w.snapLayout.name)
+                    put("desktopIndex", w.desktopIndex)
+                })
+            }
+        }
+        roomRepository.upsertWindowLayout(WindowLayoutEntity(UUID.randomUUID().toString(), name, arr.toString()))
+        showToast("Saved window layout \"$name\"")
+    }
+
+    fun restoreWindowLayout(layout: WindowLayoutEntity) {
+        runCatching {
+            val arr = JSONArray(layout.windowsJson)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val wt = runCatching { WindowType.valueOf(o.getString("type")) }.getOrNull() ?: continue
+                val snap = runCatching { SnapLayout.valueOf(o.optString("snap", "FLOATING")) }.getOrDefault(SnapLayout.FLOATING)
+                openWindow(wt)
+                _uiState.value.windows.firstOrNull { it.type == wt }?.let { win -> applyWindowSnap(win.id, snap) }
+            }
+            showToast("Restored layout \"${layout.name}\"")
+        }.onFailure { showToast("Could not restore layout") }
+    }
+
+    fun deleteWindowLayout(id: String) = viewModelScope.launch { roomRepository.deleteWindowLayout(id) }
+
+    // Accessibility Suite
+    fun saveAccessibilityConfig(fontScale: Float, highContrast: Boolean, reducedMotion: Boolean, simplifiedDesktop: Boolean, largeTouch: Boolean, visibleFocus: Boolean) = viewModelScope.launch {
+        prefsRepository.setAccessibilityConfig(fontScale, highContrast, reducedMotion, simplifiedDesktop, largeTouch, visibleFocus)
+    }
+
+    // Personalization Studio
+    fun savePersonalizationMetrics(taskbarHeightDp: Float, taskbarOpacity: Float, iconSpacingDp: Float) = viewModelScope.launch {
+        prefsRepository.setPersonalizationMetrics(taskbarHeightDp, taskbarOpacity, iconSpacingDp)
+    }
+    fun importThemeJson(raw: String) = viewModelScope.launch {
+        runCatching {
+            val o = JSONObject(raw)
+            o.optString("themeMode").takeIf { it.isNotBlank() }?.let { prefsRepository.setThemeMode(ThemeMode.valueOf(it)) }
+            o.optString("accentPreset").takeIf { it.isNotBlank() }?.let { prefsRepository.setAccentPreset(AccentPreset.valueOf(it)) }
+            o.optString("wallpaperPresetId").takeIf { it.isNotBlank() }?.let { prefsRepository.setWallpaperPreset(it) }
+            o.optString("iconSize").takeIf { it.isNotBlank() }?.let { prefsRepository.setIconSize(IconSizePreset.valueOf(it)) }
+            o.optString("taskbarAlignment").takeIf { it.isNotBlank() }?.let { prefsRepository.setTaskbarAlignment(TaskbarAlignment.valueOf(it)) }
+            val h = o.optDouble("taskbarHeightDp", settings.value.taskbarHeightDp.toDouble()).toFloat()
+            val op = o.optDouble("taskbarOpacity", settings.value.taskbarOpacity.toDouble()).toFloat()
+            val sp = o.optDouble("iconSpacingDp", settings.value.iconSpacingDp.toDouble()).toFloat()
+            prefsRepository.setPersonalizationMetrics(h, op, sp)
+            showToast("Imported theme JSON")
+        }.onFailure { showToast("Invalid theme JSON") }
+    }
+
+    // Diagram Studio & Mind Map
+    fun upsertDiagramProject(project: DiagramProjectEntity) = viewModelScope.launch { roomRepository.upsertDiagramProject(project) }
+    fun deleteDiagramProject(id: String) = viewModelScope.launch { roomRepository.deleteDiagramProject(id) }
+    fun upsertMindMapProject(project: MindMapProjectEntity) = viewModelScope.launch { roomRepository.upsertMindMapProject(project) }
+    fun deleteMindMapProject(id: String) = viewModelScope.launch { roomRepository.deleteMindMapProject(id) }
+
+    // Local Server
+    fun saveLocalServerConfig(port: Int, autoStop: Boolean) = viewModelScope.launch {
+        prefsRepository.setLocalServerConfig(port, autoStop)
+    }
+    fun logLocalServer(level: String, message: String) = viewModelScope.launch { roomRepository.logLocalServer(level, message) }
+    fun clearLocalServerLogs() = viewModelScope.launch { roomRepository.clearLocalServerLogs() }
 }

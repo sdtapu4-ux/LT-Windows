@@ -24,8 +24,19 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WorkspaceEntity::class,
         DesktopTimelineEntity::class,
         DiagnosticReportEntity::class,
+        VaultFileEntity::class,
+        BackupRecordEntity::class,
+        PlannerTaskEntity::class,
+        HabitEntity::class,
+        HabitCheckinEntity::class,
+        PomodoroSessionEntity::class,
+        DesktopWidgetConfigEntity::class,
+        WindowLayoutEntity::class,
+        DiagramProjectEntity::class,
+        MindMapProjectEntity::class,
+        LocalServerLogEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class LauncherDatabase : RoomDatabase() {
@@ -43,6 +54,16 @@ abstract class LauncherDatabase : RoomDatabase() {
     abstract fun workspaceDao(): WorkspaceDao
     abstract fun desktopTimelineDao(): DesktopTimelineDao
     abstract fun diagnosticReportDao(): DiagnosticReportDao
+    abstract fun vaultFileDao(): VaultFileDao
+    abstract fun backupRecordDao(): BackupRecordDao
+    abstract fun plannerTaskDao(): PlannerTaskDao
+    abstract fun habitDao(): HabitDao
+    abstract fun pomodoroSessionDao(): PomodoroSessionDao
+    abstract fun desktopWidgetDao(): DesktopWidgetDao
+    abstract fun windowLayoutDao(): WindowLayoutDao
+    abstract fun diagramProjectDao(): DiagramProjectDao
+    abstract fun mindMapProjectDao(): MindMapProjectDao
+    abstract fun localServerLogDao(): LocalServerLogDao
 
     companion object {
         @Volatile
@@ -153,13 +174,138 @@ abstract class LauncherDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `vault_files` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `displayName` TEXT NOT NULL,
+                        `mimeType` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `encryptedFileName` TEXT NOT NULL,
+                        `originalSizeBytes` INTEGER NOT NULL,
+                        `ivBase64` TEXT NOT NULL,
+                        `addedAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `backup_records` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `label` TEXT NOT NULL,
+                        `fileName` TEXT NOT NULL,
+                        `sizeBytes` INTEGER NOT NULL,
+                        `sha256Checksum` TEXT NOT NULL,
+                        `itemSummary` TEXT NOT NULL,
+                        `verified` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `planner_tasks` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `title` TEXT NOT NULL,
+                        `notes` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `priority` TEXT NOT NULL,
+                        `dueDateIso` TEXT NOT NULL,
+                        `isCompleted` INTEGER NOT NULL,
+                        `completedAtMillis` INTEGER,
+                        `reminderEnabled` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `habits` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `category` TEXT NOT NULL,
+                        `colorHex` INTEGER NOT NULL,
+                        `targetDaysPerWeek` INTEGER NOT NULL,
+                        `reminderTimeLabel` TEXT NOT NULL,
+                        `isPaused` INTEGER NOT NULL,
+                        `isArchived` INTEGER NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `habit_checkins` (
+                        `habitId` TEXT NOT NULL,
+                        `dateIso` TEXT NOT NULL,
+                        `completedAtMillis` INTEGER NOT NULL,
+                        PRIMARY KEY(`habitId`, `dateIso`)
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `pomodoro_sessions` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `mode` TEXT NOT NULL,
+                        `durationMinutes` INTEGER NOT NULL,
+                        `completed` INTEGER NOT NULL,
+                        `dateIso` TEXT NOT NULL,
+                        `startedAtMillis` INTEGER NOT NULL,
+                        `endedAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `desktop_widgets` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `widgetType` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `customText` TEXT NOT NULL,
+                        `xDp` REAL NOT NULL,
+                        `yDp` REAL NOT NULL,
+                        `widthDp` REAL NOT NULL,
+                        `heightDp` REAL NOT NULL,
+                        `backgroundHex` INTEGER NOT NULL,
+                        `alpha` REAL NOT NULL,
+                        `isVisible` INTEGER NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `window_layouts` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `windowsJson` TEXT NOT NULL,
+                        `createdAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `diagram_projects` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `templateType` TEXT NOT NULL,
+                        `elementsJson` TEXT NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `mind_map_projects` (
+                        `id` TEXT NOT NULL PRIMARY KEY,
+                        `name` TEXT NOT NULL,
+                        `templateType` TEXT NOT NULL,
+                        `nodesJson` TEXT NOT NULL,
+                        `updatedAtMillis` INTEGER NOT NULL
+                    )"""
+                )
+                db.execSQL(
+                    """CREATE TABLE IF NOT EXISTS `local_server_logs` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `level` TEXT NOT NULL,
+                        `message` TEXT NOT NULL,
+                        `timestampMillis` INTEGER NOT NULL
+                    )"""
+                )
+            }
+        }
+
         fun getInstance(context: Context): LauncherDatabase =
             INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     LauncherDatabase::class.java,
                     "lt_win11_launcher_db",
-                ).addMigrations(MIGRATION_1_2)
+                ).addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { INSTANCE = it }

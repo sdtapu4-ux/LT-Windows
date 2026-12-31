@@ -223,6 +223,27 @@ data class LauncherSettings(
     val ebookTheme: String = "DARK", // LIGHT, DARK, SEPIA
     val ebookFontSizeSp: Float = 16f,
     val ebookLineSpacing: Float = 1.45f,
+    // Ultimate Experience 3.0 Preferences
+    val appLockEnabled: Boolean = false,
+    val appLockTimeoutMinutes: Int = 5,
+    val protectedModules: Set<String> = emptySet(),
+    val a11yFontScale: Float = 1.0f,
+    val a11yHighContrast: Boolean = false,
+    val a11yReducedMotion: Boolean = false,
+    val a11ySimplifiedDesktop: Boolean = false,
+    val a11yLargeTouchTargets: Boolean = false,
+    val a11yVisibleFocus: Boolean = false,
+    val taskbarHeightDp: Float = 56f,
+    val taskbarOpacity: Float = 0.88f,
+    val iconSpacingDp: Float = 8f,
+    val pomodoroFocusMin: Int = 25,
+    val pomodoroShortBreakMin: Int = 5,
+    val pomodoroLongBreakMin: Int = 15,
+    val pomodoroSessionsBeforeLong: Int = 4,
+    val pomodoroDailyGoal: Int = 4,
+    val pomodoroSoundEnabled: Boolean = true,
+    val localServerPort: Int = 8080,
+    val localServerAutoStop: Boolean = true,
 )
 
 fun defaultDesktopShortcuts(): List<DesktopShortcut> = listOf(
@@ -329,6 +350,26 @@ class LauncherPreferencesRepository(private val context: Context) {
         val EBOOK_THEME = stringPreferencesKey("ebook_theme")
         val EBOOK_FONT_SIZE_SP = floatPreferencesKey("ebook_font_size_sp")
         val EBOOK_LINE_SPACING = floatPreferencesKey("ebook_line_spacing")
+        val APP_LOCK_ENABLED = booleanPreferencesKey("app_lock_enabled")
+        val APP_LOCK_TIMEOUT_MIN = intPreferencesKey("app_lock_timeout_min")
+        val PROTECTED_MODULES = stringSetPreferencesKey("protected_modules")
+        val A11Y_FONT_SCALE = floatPreferencesKey("a11y_font_scale")
+        val A11Y_HIGH_CONTRAST = booleanPreferencesKey("a11y_high_contrast")
+        val A11Y_REDUCED_MOTION = booleanPreferencesKey("a11y_reduced_motion")
+        val A11Y_SIMPLIFIED_DESKTOP = booleanPreferencesKey("a11y_simplified_desktop")
+        val A11Y_LARGE_TOUCH = booleanPreferencesKey("a11y_large_touch")
+        val A11Y_VISIBLE_FOCUS = booleanPreferencesKey("a11y_visible_focus")
+        val TASKBAR_HEIGHT_DP = floatPreferencesKey("taskbar_height_dp")
+        val TASKBAR_OPACITY = floatPreferencesKey("taskbar_opacity")
+        val ICON_SPACING_DP = floatPreferencesKey("icon_spacing_dp")
+        val POMO_FOCUS_MIN = intPreferencesKey("pomo_focus_min")
+        val POMO_SHORT_MIN = intPreferencesKey("pomo_short_min")
+        val POMO_LONG_MIN = intPreferencesKey("pomo_long_min")
+        val POMO_SESSIONS_LONG = intPreferencesKey("pomo_sessions_long")
+        val POMO_DAILY_GOAL = intPreferencesKey("pomo_daily_goal")
+        val POMO_SOUND = booleanPreferencesKey("pomo_sound")
+        val LOCAL_SERVER_PORT = intPreferencesKey("local_server_port")
+        val LOCAL_SERVER_AUTO_STOP = booleanPreferencesKey("local_server_auto_stop")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.launcherDataStore.data.map { prefs ->
@@ -420,6 +461,26 @@ class LauncherPreferencesRepository(private val context: Context) {
             ebookTheme = prefs[Keys.EBOOK_THEME] ?: "DARK",
             ebookFontSizeSp = (prefs[Keys.EBOOK_FONT_SIZE_SP] ?: 16f).coerceIn(12f, 28f),
             ebookLineSpacing = (prefs[Keys.EBOOK_LINE_SPACING] ?: 1.45f).coerceIn(1.1f, 2.2f),
+            appLockEnabled = prefs[Keys.APP_LOCK_ENABLED] ?: false,
+            appLockTimeoutMinutes = (prefs[Keys.APP_LOCK_TIMEOUT_MIN] ?: 5).coerceIn(0, 60),
+            protectedModules = prefs[Keys.PROTECTED_MODULES] ?: emptySet(),
+            a11yFontScale = (prefs[Keys.A11Y_FONT_SCALE] ?: 1.0f).coerceIn(0.85f, 1.45f),
+            a11yHighContrast = prefs[Keys.A11Y_HIGH_CONTRAST] ?: false,
+            a11yReducedMotion = prefs[Keys.A11Y_REDUCED_MOTION] ?: false,
+            a11ySimplifiedDesktop = prefs[Keys.A11Y_SIMPLIFIED_DESKTOP] ?: false,
+            a11yLargeTouchTargets = prefs[Keys.A11Y_LARGE_TOUCH] ?: false,
+            a11yVisibleFocus = prefs[Keys.A11Y_VISIBLE_FOCUS] ?: false,
+            taskbarHeightDp = (prefs[Keys.TASKBAR_HEIGHT_DP] ?: 56f).coerceIn(48f, 76f),
+            taskbarOpacity = (prefs[Keys.TASKBAR_OPACITY] ?: 0.88f).coerceIn(0.45f, 1.0f),
+            iconSpacingDp = (prefs[Keys.ICON_SPACING_DP] ?: 8f).coerceIn(4f, 24f),
+            pomodoroFocusMin = (prefs[Keys.POMO_FOCUS_MIN] ?: 25).coerceIn(1, 120),
+            pomodoroShortBreakMin = (prefs[Keys.POMO_SHORT_MIN] ?: 5).coerceIn(1, 60),
+            pomodoroLongBreakMin = (prefs[Keys.POMO_LONG_MIN] ?: 15).coerceIn(1, 90),
+            pomodoroSessionsBeforeLong = (prefs[Keys.POMO_SESSIONS_LONG] ?: 4).coerceIn(2, 10),
+            pomodoroDailyGoal = (prefs[Keys.POMO_DAILY_GOAL] ?: 4).coerceIn(1, 20),
+            pomodoroSoundEnabled = prefs[Keys.POMO_SOUND] ?: true,
+            localServerPort = (prefs[Keys.LOCAL_SERVER_PORT] ?: 8080).coerceIn(1024, 65535),
+            localServerAutoStop = prefs[Keys.LOCAL_SERVER_AUTO_STOP] ?: true,
         )
     }
 
@@ -514,6 +575,52 @@ class LauncherPreferencesRepository(private val context: Context) {
         it[Keys.EBOOK_THEME] = theme
         it[Keys.EBOOK_FONT_SIZE_SP] = fontSizeSp.coerceIn(12f, 28f)
         it[Keys.EBOOK_LINE_SPACING] = lineSpacing.coerceIn(1.1f, 2.2f)
+    }
+
+    // Ultimate Experience 3.0 Writers
+    suspend fun setAppLockConfig(enabled: Boolean, timeoutMin: Int, modules: Set<String>) = context.launcherDataStore.edit {
+        it[Keys.APP_LOCK_ENABLED] = enabled
+        it[Keys.APP_LOCK_TIMEOUT_MIN] = timeoutMin.coerceIn(0, 60)
+        it[Keys.PROTECTED_MODULES] = modules
+    }
+    suspend fun setAccessibilityConfig(
+        fontScale: Float,
+        highContrast: Boolean,
+        reducedMotion: Boolean,
+        simplifiedDesktop: Boolean,
+        largeTouchTargets: Boolean,
+        visibleFocus: Boolean,
+    ) = context.launcherDataStore.edit {
+        it[Keys.A11Y_FONT_SCALE] = fontScale.coerceIn(0.85f, 1.45f)
+        it[Keys.A11Y_HIGH_CONTRAST] = highContrast
+        it[Keys.A11Y_REDUCED_MOTION] = reducedMotion
+        it[Keys.A11Y_SIMPLIFIED_DESKTOP] = simplifiedDesktop
+        it[Keys.A11Y_LARGE_TOUCH] = largeTouchTargets
+        it[Keys.A11Y_VISIBLE_FOCUS] = visibleFocus
+    }
+    suspend fun setPersonalizationMetrics(taskbarHeightDp: Float, taskbarOpacity: Float, iconSpacingDp: Float) = context.launcherDataStore.edit {
+        it[Keys.TASKBAR_HEIGHT_DP] = taskbarHeightDp.coerceIn(48f, 76f)
+        it[Keys.TASKBAR_OPACITY] = taskbarOpacity.coerceIn(0.45f, 1.0f)
+        it[Keys.ICON_SPACING_DP] = iconSpacingDp.coerceIn(4f, 24f)
+    }
+    suspend fun setPomodoroConfig(
+        focusMin: Int,
+        shortMin: Int,
+        longMin: Int,
+        sessionsBeforeLong: Int,
+        dailyGoal: Int,
+        soundEnabled: Boolean,
+    ) = context.launcherDataStore.edit {
+        it[Keys.POMO_FOCUS_MIN] = focusMin.coerceIn(1, 120)
+        it[Keys.POMO_SHORT_MIN] = shortMin.coerceIn(1, 60)
+        it[Keys.POMO_LONG_MIN] = longMin.coerceIn(1, 90)
+        it[Keys.POMO_SESSIONS_LONG] = sessionsBeforeLong.coerceIn(2, 10)
+        it[Keys.POMO_DAILY_GOAL] = dailyGoal.coerceIn(1, 20)
+        it[Keys.POMO_SOUND] = soundEnabled
+    }
+    suspend fun setLocalServerConfig(port: Int, autoStop: Boolean) = context.launcherDataStore.edit {
+        it[Keys.LOCAL_SERVER_PORT] = port.coerceIn(1024, 65535)
+        it[Keys.LOCAL_SERVER_AUTO_STOP] = autoStop
     }
 
     // LT Backup & Restore JSON export/import

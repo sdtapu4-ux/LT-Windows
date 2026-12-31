@@ -296,4 +296,56 @@ class LauncherRoomRepository(private val db: LauncherDatabase) {
     }
 
     suspend fun clearDiagnosticReports() = db.diagnosticReportDao().clearAll()
+
+    // ==================== ULTIMATE EXPERIENCE 3.0 ====================
+    val vaultFiles: Flow<List<VaultFileEntity>> = db.vaultFileDao().observeAll()
+    val backupRecords: Flow<List<BackupRecordEntity>> = db.backupRecordDao().observeAll()
+    val plannerTasks: Flow<List<PlannerTaskEntity>> = db.plannerTaskDao().observeAll()
+    val habits: Flow<List<HabitEntity>> = db.habitDao().observeHabits()
+    val habitCheckins: Flow<List<HabitCheckinEntity>> = db.habitDao().observeAllCheckins()
+    val pomodoroSessions: Flow<List<PomodoroSessionEntity>> = db.pomodoroSessionDao().observeAll()
+    val desktopWidgets: Flow<List<DesktopWidgetConfigEntity>> = db.desktopWidgetDao().observeAll()
+    val windowLayouts: Flow<List<WindowLayoutEntity>> = db.windowLayoutDao().observeAll()
+    val diagramProjects: Flow<List<DiagramProjectEntity>> = db.diagramProjectDao().observeAll()
+    val mindMapProjects: Flow<List<MindMapProjectEntity>> = db.mindMapProjectDao().observeAll()
+    val localServerLogs: Flow<List<LocalServerLogEntity>> = db.localServerLogDao().observeRecent()
+
+    suspend fun upsertVaultFile(file: VaultFileEntity) = db.vaultFileDao().upsert(file)
+    suspend fun deleteVaultFile(id: String) = db.vaultFileDao().deleteById(id)
+
+    suspend fun insertBackupRecord(record: BackupRecordEntity) = db.backupRecordDao().insert(record)
+    suspend fun deleteBackupRecord(id: Long) = db.backupRecordDao().deleteById(id)
+
+    suspend fun upsertPlannerTask(task: PlannerTaskEntity) = db.plannerTaskDao().upsert(task)
+    suspend fun deletePlannerTask(id: String) = db.plannerTaskDao().deleteById(id)
+
+    suspend fun upsertHabit(habit: HabitEntity) = db.habitDao().upsertHabit(habit)
+    suspend fun deleteHabit(id: String) {
+        db.habitDao().deleteCheckinsForHabit(id)
+        db.habitDao().deleteHabit(id)
+    }
+    suspend fun setHabitCheckin(habitId: String, dateIso: String, completed: Boolean) {
+        if (completed) db.habitDao().upsertCheckin(HabitCheckinEntity(habitId, dateIso))
+        else db.habitDao().deleteCheckin(habitId, dateIso)
+    }
+
+    suspend fun insertPomodoroSession(session: PomodoroSessionEntity) = db.pomodoroSessionDao().insert(session)
+    suspend fun clearPomodoroSessions() = db.pomodoroSessionDao().clearAll()
+
+    suspend fun upsertDesktopWidget(widget: DesktopWidgetConfigEntity) = db.desktopWidgetDao().upsert(widget)
+    suspend fun deleteDesktopWidget(id: String) = db.desktopWidgetDao().deleteById(id)
+    suspend fun clearDesktopWidgets() = db.desktopWidgetDao().clearAll()
+
+    suspend fun upsertWindowLayout(layout: WindowLayoutEntity) = db.windowLayoutDao().upsert(layout)
+    suspend fun deleteWindowLayout(id: String) = db.windowLayoutDao().deleteById(id)
+
+    suspend fun upsertDiagramProject(project: DiagramProjectEntity) = db.diagramProjectDao().upsert(project)
+    suspend fun deleteDiagramProject(id: String) = db.diagramProjectDao().deleteById(id)
+
+    suspend fun upsertMindMapProject(project: MindMapProjectEntity) = db.mindMapProjectDao().upsert(project)
+    suspend fun deleteMindMapProject(id: String) = db.mindMapProjectDao().deleteById(id)
+
+    suspend fun logLocalServer(level: String, message: String) =
+        db.localServerLogDao().insert(LocalServerLogEntity(level = level, message = message))
+    suspend fun clearLocalServerLogs() = db.localServerLogDao().clearAll()
 }

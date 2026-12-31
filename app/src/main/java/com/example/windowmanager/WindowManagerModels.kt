@@ -92,6 +92,18 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.Workspaces
+import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.AccountTree
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Style
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.TrackChanges
+import androidx.compose.material.icons.rounded.Window
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -208,6 +220,19 @@ enum class WindowType(
     SYSTEM_DIAGNOSTICS("LT Diagnostics", Icons.Rounded.HealthAndSafety, FluentTeal, category = "System", summary = "Launcher DB, storage, WebView health checks & TXT report"),
     NETWORK_MONITOR("LT Network Monitor", Icons.Rounded.NetworkCheck, FluentBlueDarkPrimary, category = "System", summary = "Live ConnectivityManager status, capabilities & history"),
     DESKTOP_TIMELINE("LT Timeline", Icons.Rounded.Timeline, FluentPurple, category = "Workspace", summary = "Launcher event timeline, export & layout snapshot restore"),
+    // Ultimate Experience 3.0 Modules
+    SECURITY_PRIVACY("LT Security & Privacy", Icons.Rounded.Security, FluentSuccess, category = "Security", summary = "Security dashboard, Biometric App Lock, AES-GCM Vault & report"),
+    CLOUD_STORAGE("LT Cloud & Storage", Icons.Rounded.CloudDone, FluentBlueDarkPrimary, category = "Storage", summary = "Personal drive, verified backups, QR sync & cloud adapters"),
+    DAILY_PLANNER("LT Daily Planner", Icons.Rounded.EventNote, FluentAmber, category = "Productivity", summary = "Daily/weekly/monthly tasks with priorities, categories & Room DB"),
+    HABIT_TRACKER("LT Habit Tracker", Icons.Rounded.TrackChanges, FluentSuccess, category = "Productivity", summary = "Check-ins, real streak math, weekly/monthly calendar & charts"),
+    POMODORO("LT Pomodoro", Icons.Rounded.Timer, FluentCoral, category = "Productivity", summary = "Focus/break timer, goals, sound cue & session statistics"),
+    WIDGETS_STUDIO("LT Widgets Studio", Icons.Rounded.DashboardCustomize, FluentPurple, category = "Desktop", summary = "Configure, resize, style & place internal launcher widgets"),
+    WINDOW_MANAGER_PRO("LT Window Manager Pro", Icons.Rounded.Window, FluentTeal, category = "Desktop", summary = "Save/restore multi-window layouts, snap presets & styling"),
+    ACCESSIBILITY_SUITE("LT Accessibility Suite", Icons.Rounded.AccessibilityNew, FluentBlueDarkPrimary, category = "Accessibility", summary = "Text scale, high contrast, reduced motion & touch targets"),
+    PERSONALIZATION_STUDIO("LT Personalization", Icons.Rounded.Style, FluentPurple, category = "Desktop", summary = "Theme, icon spacing, wallpaper, taskbar & profile studio"),
+    DIAGRAM_STUDIO("LT Diagram Studio", Icons.Rounded.AccountTree, FluentTeal, category = "Creative", summary = "Shapes, arrows, grid snap, templates, undo/redo, PNG & JSON"),
+    MIND_MAP("LT Mind Map", Icons.Rounded.Hub, FluentCoral, category = "Creative", summary = "Root/child/sibling nodes, collapse, auto-layout, SVG & PNG"),
+    LOCAL_SERVER("LT Local Server", Icons.Rounded.Dns, FluentSuccess, category = "Development", summary = "Localhost/opt-in LAN static HTTP server with QR & logs"),
 }
 
 data class DesktopWindow(
