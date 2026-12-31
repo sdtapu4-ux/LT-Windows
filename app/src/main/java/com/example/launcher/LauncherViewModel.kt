@@ -1,0 +1,660 @@
+package com.example.launcher
+
+import android.app.Application
+import android.net.Uri
+import android.provider.Settings
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.datastore.CalendarEventItem
+import com.example.datastore.DesktopShortcut
+import com.example.datastore.IconSizePreset
+import com.example.datastore.LauncherPreferencesRepository
+import com.example.datastore.LauncherSettings
+import com.example.datastore.NoteItem
+import com.example.datastore.ShortcutKind
+import com.example.datastore.StartMenuLayout
+import com.example.datastore.TaskbarAlignment
+import com.example.datastore.ThemeMode
+import com.example.datastore.WallpaperScaleMode
+import com.example.datastore.defaultDesktopShortcuts
+import com.example.wallpaper.saveCustomWallpaperToInternalStorage
+import com.example.windowmanager.DesktopWindow
+import com.example.windowmanager.WindowType
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+data class LauncherNotification(
+    val id: String,
+    val title: String,
+    val message: String,
+    val timestampLabel: String,
+)
+
+data class LauncherUiState(
+    val installedApps: List<InstalledAppInfo> = emptyList(),
+    val isLoadingApps: Boolean = true,
+    val systemStatus: LiveSystemStatus = LiveSystemStatus(),
+    val isDefaultHome: Boolean = false,
+    val currentDefaultLauncher: String = "",
+    val windows: List<DesktopWindow> = emptyList(),
+    val focusedWindowId: String? = null,
+    val isStartMenuOpen: Boolean = false,
+    val isStartMenuShowingAllApps: Boolean = false,
+    val isTaskViewOpen: Boolean = false,
+    val isQuickSettingsOpen: Boolean = false,
+    val isNotificationCenterOpen: Boolean = false,
+    val isTaskbarRevealedWhenAutoHidden: Boolean = false,
+    val openFolderId: String? = null,
+    val searchQuery: String = "",
+    val statusToast: String? = null,
+    val notifications: List<LauncherNotification> = emptyList(),
+    val desktopRefreshTick: Int = 0,
+)
+
+class LauncherViewModel(application: Application) : AndroidViewModel(application) {
+
+    val prefsRepository = LauncherPreferencesRepository(application)
+    val appRepository = AppRepository(application)
+    val systemStatusHelper = SystemStatusHelper(application)
+
+    val settings: StateFlow<LauncherSettings> = prefsRepository.settingsFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LauncherSettings())
+
+    private val _uiState = MutableStateFlow(LauncherUiState())
+    val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
+
+    private var nextZOrder = 1
+
+    init {
+        refreshApps()
+        refreshSystemStatus()
+        seedInitialNotifications()
+    }
+
+    private fun seedInitialNotifications() {
+        val now = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+        _uiState.update {
+            it.copy(
+                notifications = listOf(
+                    LauncherNotification(
+                        id = "n_welcome",
+                        title = "LT Windows 11 Launcher ready",
+                        message = "Long-press the desktop to personalize, create folders, or manage shortcuts.",
+                        timestampLabel = now,
+                    ),
+                    LauncherNotification(
+                        id = "n_privacy",
+                        title = "Local-first privacy active",
+                        message = "No account required. All settings, notes, and shortcuts stay on your device.",
+                        timestampLabel = now,
+                    ),
+                )
+            )
+        }
+    }
+
+    fun refreshApps() {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingApps = true) }
+            val apps = appRepository.loadLaunchableApps()
+            _uiState.update {
+                it.copy(
+                    installedApps = apps,
+                    isLoadingApps = false,
+                    isDefaultHome = appRepository.isDefaultHomeLauncher(),
+                    currentDefaultLauncher = appRepository.getCurrentDefaultLauncherName(),
+                )
+            }
+        }
+    }
+
+    fun refreshSystemStatus() {
+        val status = systemStatusHelper.readStatus()
+        _uiState.update {
+            it.copy(
+                systemStatus = status,
+                isDefaultHome = appRepository.isDefaultHomeLauncher(),
+                currentDefaultLauncher = appRepository.getCurrentDefaultLauncherName(),
+            )
+        }
+    }
+
+    fun refreshDesktop() {
+        appRepository.clearIconCache()
+        refreshApps()
+        refreshSystemStatus()
+        _uiState.update { it.copy(desktopRefreshTick = it.desktopRefreshTick + 1) }
+        showToast("Desktop refreshed")
+    }
+
+    fun onHomePressed() {
+        closeAllOverlays()
+        // Also restore minimized? Standard desktop Home brings desktop cleanly into view
+        _uiState.update { state ->
+            state.copy(
+                isStartMenuOpen = false,
+                isStartMenuShowingAllApps = false,
+                isTaskViewOpen = false,
+                isQuickSettingsOpen = false,
+                isNotificationCenterOpen = false,
+                openFolderId = null,
+            )
+        }
+    }
+
+    fun restartLauncherUi() {
+        closeAllOverlays()
+        _uiState.update {
+            it.copy(
+                windows = emptyList(),
+                focusedWindowId = null,
+                searchQuery = "",
+                desktopRefreshTick = it.desktopRefreshTick + 1,
+            )
+        }
+        refreshApps()
+        refreshSystemStatus()
+        showToast("Launcher interface restarted")
+    }
+
+    fun closeAllOverlays() {
+        _uiState.update {
+            it.copy(
+                isStartMenuOpen = false,
+                isStartMenuShowingAllApps = false,
+                isTaskViewOpen = false,
+                isQuickSettingsOpen = false,
+                isNotificationCenterOpen = false,
+                openFolderId = null,
+            )
+        }
+    }
+
+    fun toggleStartMenu(openToAllApps: Boolean = false, focusSearch: Boolean = false) {
+        _uiState.update { state ->
+            val willOpen = if (openToAllApps && state.isStartMenuOpen && !state.isStartMenuShowingAllApps) {
+                true
+            } else {
+                !state.isStartMenuOpen || focusSearch
+            }
+            state.copy(
+                isStartMenuOpen = willOpen,
+                isStartMenuShowingAllApps = willOpen && openToAllApps,
+                isTaskViewOpen = false,
+                isQuickSettingsOpen = false,
+                isNotificationCenterOpen = false,
+                openFolderId = null,
+                searchQuery = if (!willOpen) "" else state.searchQuery,
+            )
+        }
+    }
+
+    fun setStartMenuAllApps(showAll: Boolean) {
+        _uiState.update { it.copy(isStartMenuShowingAllApps = showAll) }
+    }
+
+    fun updateSearchQuery(query: String) {
+        _uiState.update { it.copy(searchQuery = query) }
+    }
+
+    fun toggleTaskView() {
+        _uiState.update {
+            val open = !it.isTaskViewOpen
+            it.copy(
+                isTaskViewOpen = open,
+                isStartMenuOpen = false,
+                isQuickSettingsOpen = false,
+                isNotificationCenterOpen = false,
+                openFolderId = null,
+            )
+        }
+    }
+
+    fun toggleQuickSettings() {
+        refreshSystemStatus()
+        _uiState.update {
+            val open = !it.isQuickSettingsOpen
+            it.copy(
+                isQuickSettingsOpen = open,
+                isStartMenuOpen = false,
+                isTaskViewOpen = false,
+                isNotificationCenterOpen = false,
+                openFolderId = null,
+            )
+        }
+    }
+
+    fun toggleNotificationCenter() {
+        refreshSystemStatus()
+        _uiState.update {
+            val open = !it.isNotificationCenterOpen
+            it.copy(
+                isNotificationCenterOpen = open,
+                isStartMenuOpen = false,
+                isTaskViewOpen = false,
+                isQuickSettingsOpen = false,
+                openFolderId = null,
+            )
+        }
+    }
+
+    fun setTaskbarAutoReveal(revealed: Boolean) {
+        _uiState.update { it.copy(isTaskbarRevealedWhenAutoHidden = revealed) }
+    }
+
+    fun openFolder(folderId: String?) {
+        _uiState.update {
+            it.copy(
+                openFolderId = folderId,
+                isStartMenuOpen = false,
+                isQuickSettingsOpen = false,
+                isNotificationCenterOpen = false,
+                isTaskViewOpen = false,
+            )
+        }
+    }
+
+    fun clearNotifications() {
+        _uiState.update { it.copy(notifications = emptyList()) }
+    }
+
+    fun addNotification(title: String, message: String) {
+        val now = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+        _uiState.update { state ->
+            state.copy(
+                notifications = (listOf(LauncherNotification(UUID.randomUUID().toString(), title, message, now)) +
+                    state.notifications).take(12)
+            )
+        }
+    }
+
+    fun showToast(message: String) {
+        _uiState.update { it.copy(statusToast = message) }
+    }
+
+    fun consumeToast() {
+        _uiState.update { it.copy(statusToast = null) }
+    }
+
+    // Window Management
+    fun openWindow(
+        type: WindowType,
+        extraImagePath: String? = null,
+        settingsInitialCategory: String? = null,
+    ) {
+        recordRecentAction("builtin:${type.name}")
+        _uiState.update { state ->
+            val existing = state.windows.firstOrNull { it.type == type }
+            val newZ = nextZOrder++
+            if (existing != null) {
+                val updated = state.windows.map { win ->
+                    if (win.id == existing.id) {
+                        win.copy(
+                            isMinimized = false,
+                            zOrder = newZ,
+                            extraImagePath = extraImagePath ?: win.extraImagePath,
+                            settingsInitialCategory = settingsInitialCategory ?: win.settingsInitialCategory,
+                        )
+                    } else win
+                }
+                state.copy(
+                    windows = updated,
+                    focusedWindowId = existing.id,
+                    isStartMenuOpen = false,
+                    isTaskViewOpen = false,
+                    isQuickSettingsOpen = false,
+                    isNotificationCenterOpen = false,
+                    openFolderId = null,
+                )
+            } else {
+                val cascade = (state.windows.size % 5) * 18f
+                val newWin = DesktopWindow(
+                    id = "win_${type.name}_${System.currentTimeMillis()}",
+                    type = type,
+                    isMinimized = false,
+                    isMaximized = type.startMaximizedOnCompact,
+                    zOrder = newZ,
+                    offsetXDp = 12f + cascade,
+                    offsetYDp = 42f + cascade,
+                    extraImagePath = extraImagePath,
+                    settingsInitialCategory = settingsInitialCategory,
+                )
+                state.copy(
+                    windows = state.windows + newWin,
+                    focusedWindowId = newWin.id,
+                    isStartMenuOpen = false,
+                    isTaskViewOpen = false,
+                    isQuickSettingsOpen = false,
+                    isNotificationCenterOpen = false,
+                    openFolderId = null,
+                )
+            }
+        }
+    }
+
+    fun focusOrToggleWindowFromTaskbar(type: WindowType) {
+        val existing = _uiState.value.windows.firstOrNull { it.type == type }
+        if (existing == null) {
+            openWindow(type)
+        } else if (!existing.isMinimized && _uiState.value.focusedWindowId == existing.id) {
+            minimizeWindow(existing.id)
+        } else {
+            focusWindow(existing.id)
+        }
+    }
+
+    fun focusWindow(windowId: String) {
+        val newZ = nextZOrder++
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map {
+                    if (it.id == windowId) it.copy(isMinimized = false, zOrder = newZ) else it
+                },
+                focusedWindowId = windowId,
+                isTaskViewOpen = false,
+            )
+        }
+    }
+
+    fun minimizeWindow(windowId: String) {
+        _uiState.update { state ->
+            val updated = state.windows.map {
+                if (it.id == windowId) it.copy(isMinimized = true) else it
+            }
+            val nextFocused = updated.filter { !it.isMinimized }.maxByOrNull { it.zOrder }?.id
+            state.copy(windows = updated, focusedWindowId = nextFocused)
+        }
+    }
+
+    fun minimizeAllWindows() {
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map { it.copy(isMinimized = true) },
+                focusedWindowId = null,
+                isTaskViewOpen = false,
+            )
+        }
+    }
+
+    fun toggleMaximizeWindow(windowId: String) {
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map {
+                    if (it.id == windowId) it.copy(isMaximized = !it.isMaximized) else it
+                }
+            )
+        }
+    }
+
+    fun updateWindowPosition(windowId: String, xDp: Float, yDp: Float) {
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map {
+                    if (it.id == windowId) it.copy(offsetXDp = xDp, offsetYDp = yDp) else it
+                }
+            )
+        }
+    }
+
+    fun closeWindow(windowId: String) {
+        _uiState.update { state ->
+            val remaining = state.windows.filterNot { it.id == windowId }
+            val nextFocused = remaining.filter { !it.isMinimized }.maxByOrNull { it.zOrder }?.id
+            state.copy(windows = remaining, focusedWindowId = nextFocused)
+        }
+    }
+
+    // Launching Shortcuts / Apps
+    fun launchKey(key: String) {
+        if (key.startsWith("builtin:")) {
+            val name = key.removePrefix("builtin:")
+            val type = runCatching { WindowType.valueOf(name) }.getOrNull() ?: return
+            openWindow(type)
+        } else {
+            val launched = appRepository.launchApp(key)
+            if (launched) {
+                recordRecentAction(key)
+                closeAllOverlays()
+            } else {
+                showToast("Could not open app")
+            }
+        }
+    }
+
+    fun launchBrowser() {
+        if (!appRepository.launchBrowser()) {
+            showToast("No browser app found")
+        } else {
+            closeAllOverlays()
+        }
+    }
+
+    private fun recordRecentAction(key: String) {
+        viewModelScope.launch {
+            val current = settings.value.recentActions
+            val updated = (listOf(key) + current.filterNot { it == key }).take(8)
+            prefsRepository.setRecentActions(updated)
+        }
+    }
+
+    // Pin / Hide / Desktop Shortcut actions
+    fun togglePin(key: String) {
+        viewModelScope.launch {
+            val current = settings.value.pinnedApps
+            val updated = if (current.contains(key)) current - key else current + key
+            prefsRepository.setPinnedApps(updated)
+            showToast(if (current.contains(key)) "Unpinned from Start" else "Pinned to Start")
+        }
+    }
+
+    fun toggleHideApp(packageName: String) {
+        viewModelScope.launch {
+            val current = settings.value.hiddenApps
+            val willHide = !current.contains(packageName)
+            val updated = if (willHide) current + packageName else current - packageName
+            prefsRepository.setHiddenApps(updated)
+            showToast(
+                if (willHide) "Shortcut hidden (app remains installed)" else "Shortcut restored to drawer"
+            )
+        }
+    }
+
+    fun addShortcutToDesktop(label: String, kind: ShortcutKind, target: String) {
+        viewModelScope.launch {
+            val current = settings.value.desktopShortcuts
+            if (current.any { it.kind == kind && it.target == target }) {
+                showToast("$label is already on desktop")
+                return@launch
+            }
+            val slot = current.size
+            val col = slot % 3
+            val row = (slot / 3) % 5
+            val sc = DesktopShortcut(
+                id = "sc_${UUID.randomUUID()}",
+                label = label,
+                kind = kind,
+                target = target,
+                xDp = 12f + col * 94f,
+                yDp = 118f + row * 102f,
+            )
+            prefsRepository.setDesktopShortcuts(current + sc)
+            showToast("Added $label to desktop")
+        }
+    }
+
+    fun moveDesktopShortcut(id: String, xDp: Float, yDp: Float) {
+        viewModelScope.launch {
+            val updated = settings.value.desktopShortcuts.map {
+                if (it.id == id) it.copy(xDp = xDp, yDp = yDp) else it
+            }
+            prefsRepository.setDesktopShortcuts(updated)
+        }
+    }
+
+    fun removeDesktopShortcut(id: String) {
+        viewModelScope.launch {
+            val updated = settings.value.desktopShortcuts.filterNot { it.id == id }
+            prefsRepository.setDesktopShortcuts(updated)
+            showToast("Shortcut removed from desktop")
+        }
+    }
+
+    fun createDesktopFolder(name: String, initialItems: List<String> = emptyList()) {
+        viewModelScope.launch {
+            val current = settings.value.desktopShortcuts
+            val slot = current.size
+            val folder = DesktopShortcut(
+                id = "folder_${UUID.randomUUID()}",
+                label = name.ifBlank { "New Folder" },
+                kind = ShortcutKind.FOLDER,
+                target = "folder_${System.currentTimeMillis()}",
+                xDp = 12f + (slot % 3) * 94f,
+                yDp = 118f + ((slot / 3) % 4) * 102f,
+                folderItems = initialItems,
+            )
+            prefsRepository.setDesktopShortcuts(current + folder)
+            showToast("Created folder \"${folder.label}\"")
+        }
+    }
+
+    fun renameDesktopFolder(folderId: String, newName: String) {
+        viewModelScope.launch {
+            val updated = settings.value.desktopShortcuts.map {
+                if (it.id == folderId) it.copy(label = newName.ifBlank { it.label }) else it
+            }
+            prefsRepository.setDesktopShortcuts(updated)
+        }
+    }
+
+    fun addItemToFolder(folderId: String, itemKey: String) {
+        viewModelScope.launch {
+            val updated = settings.value.desktopShortcuts.map { sc ->
+                if (sc.id == folderId && !sc.folderItems.contains(itemKey)) {
+                    sc.copy(folderItems = sc.folderItems + itemKey)
+                } else sc
+            }
+            prefsRepository.setDesktopShortcuts(updated)
+        }
+    }
+
+    fun removeItemFromFolder(folderId: String, itemKey: String) {
+        viewModelScope.launch {
+            val updated = settings.value.desktopShortcuts.map { sc ->
+                if (sc.id == folderId) sc.copy(folderItems = sc.folderItems - itemKey) else sc
+            }
+            prefsRepository.setDesktopShortcuts(updated)
+        }
+    }
+
+    fun resetDesktopGrid() {
+        viewModelScope.launch {
+            prefsRepository.setDesktopShortcuts(defaultDesktopShortcuts())
+            showToast("Desktop icons arranged to default grid")
+        }
+    }
+
+    // Settings writers
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefsRepository.setThemeMode(mode) }
+    fun setWallpaperPreset(id: String) = viewModelScope.launch {
+        prefsRepository.setWallpaperPreset(id)
+        showToast("Wallpaper updated")
+    }
+    fun applyCustomWallpaperUri(uri: Uri) = viewModelScope.launch {
+        val saved = saveCustomWallpaperToInternalStorage(getApplication(), uri)
+        if (saved != null) {
+            prefsRepository.setCustomWallpaperPath(saved)
+            showToast("Custom wallpaper applied")
+        } else {
+            showToast("Could not load selected image")
+        }
+    }
+    fun applyCustomWallpaperFile(path: String) = viewModelScope.launch {
+        prefsRepository.setCustomWallpaperPath(path)
+        showToast("Wallpaper updated")
+    }
+    fun setWallpaperScaleMode(mode: WallpaperScaleMode) = viewModelScope.launch { prefsRepository.setWallpaperScaleMode(mode) }
+    fun setWallpaperDimAlpha(alpha: Float) = viewModelScope.launch { prefsRepository.setWallpaperDimAlpha(alpha) }
+    fun setIconSize(size: IconSizePreset) = viewModelScope.launch { prefsRepository.setIconSize(size) }
+    fun setTaskbarAlignment(alignment: TaskbarAlignment) = viewModelScope.launch { prefsRepository.setTaskbarAlignment(alignment) }
+    fun setTaskbarVisible(visible: Boolean) = viewModelScope.launch { prefsRepository.setTaskbarVisible(visible) }
+    fun setTaskbarAutoHide(autoHide: Boolean) = viewModelScope.launch { prefsRepository.setTaskbarAutoHide(autoHide) }
+    fun setStartMenuLayout(layout: StartMenuLayout) = viewModelScope.launch { prefsRepository.setStartMenuLayout(layout) }
+    fun setAnimationsEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setAnimationsEnabled(enabled) }
+    fun setUse24HourClock(use24h: Boolean) = viewModelScope.launch { prefsRepository.setUse24HourClock(use24h) }
+    fun setShowDesktopClock(show: Boolean) = viewModelScope.launch { prefsRepository.setShowDesktopClock(show) }
+    fun setLanguageLabel(label: String) = viewModelScope.launch { prefsRepository.setLanguageLabel(label) }
+    fun dismissWelcomeBanner() = viewModelScope.launch { prefsRepository.dismissWelcomeBanner() }
+
+    // Volume & Brightness
+    fun setMediaVolume(value: Int) {
+        systemStatusHelper.setMediaVolume(value)
+        _uiState.update { it.copy(systemStatus = it.systemStatus.copy(mediaVolume = value)) }
+    }
+
+    fun setScreenBrightness(value: Int) {
+        val ok = systemStatusHelper.setScreenBrightness(value)
+        if (ok) {
+            _uiState.update { it.copy(systemStatus = it.systemStatus.copy(screenBrightness = value)) }
+        } else {
+            showToast("Grant display modify permission or adjust in System Display Settings")
+            appRepository.openAndroidSettings(Settings.ACTION_DISPLAY_SETTINGS)
+        }
+    }
+
+    // Notes persistence
+    fun saveNote(note: NoteItem) {
+        viewModelScope.launch {
+            val current = settings.value.notes
+            val exists = current.any { it.id == note.id }
+            val updated = if (exists) {
+                current.map { if (it.id == note.id) note else it }
+            } else {
+                listOf(note) + current
+            }.sortedByDescending { it.updatedAtMillis }
+            prefsRepository.setNotes(updated)
+        }
+    }
+
+    fun deleteNote(noteId: String) {
+        viewModelScope.launch {
+            prefsRepository.setNotes(settings.value.notes.filterNot { it.id == noteId })
+            showToast("Note deleted")
+        }
+    }
+
+    // Calendar events persistence
+    fun addCalendarEvent(dateIso: String, title: String) {
+        if (title.isBlank()) return
+        viewModelScope.launch {
+            val ev = CalendarEventItem(
+                id = UUID.randomUUID().toString(),
+                dateIso = dateIso,
+                title = title.trim(),
+            )
+            prefsRepository.setCalendarEvents(settings.value.calendarEvents + ev)
+            addNotification("Calendar reminder added", "$dateIso: ${ev.title}")
+        }
+    }
+
+    fun deleteCalendarEvent(id: String) {
+        viewModelScope.launch {
+            prefsRepository.setCalendarEvents(settings.value.calendarEvents.filterNot { it.id == id })
+        }
+    }
+
+    fun resetAllSettings() {
+        viewModelScope.launch {
+            prefsRepository.resetAllSettings()
+            showToast("Launcher settings reset to defaults")
+        }
+    }
+}

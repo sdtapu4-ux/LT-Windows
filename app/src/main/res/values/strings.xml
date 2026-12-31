@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">LT Windows 11 Launcher</string>
+    <string name="developer_name">LT Tapu Sutradhar</string>
+    <string name="start_button_desc">Open Start Menu</string>
+    <string name="search_button_desc">Search apps and files</string>
+    <string name="task_view_desc">Open Task View</string>
+    <string name="file_explorer_title">File Explorer</string>
+    <string name="browser_title">Browser</string>
+    <string name="settings_title">Settings</string>
+    <string name="calculator_title">Calculator</string>
+    <string name="notepad_title">Notepad</string>
+    <string name="clock_title">Clock</string>
+    <string name="calendar_title">Calendar</string>
+    <string name="image_viewer_title">Image Viewer</string>
+    <string name="system_info_title">System Information</string>
+    <string name="quick_settings_desc">Quick Settings</string>
+    <string name="notification_center_desc">Notification Center and Calendar</string>
+    <string name="search_placeholder">Type here to search apps</string>
+    <string name="pinned_section_title">Pinned</string>
+    <string name="recommended_section_title">Recommended</string>
+    <string name="all_apps_label">All apps</string>
+    <string name="back_label">Back</string>
+    <string name="no_apps_found">No matching apps found</string>
+    <string name="default_home_prompt">Set as Default Home Launcher</string>
+    <string name="switch_launcher_prompt">Switch / Return to Previous Launcher</string>
+    <string name="empty_desktop_hint">Long press desktop for options or pin apps from Start Menu</string>
+    <string name="delete_confirm_title">Confirm Delete</string>
+    <string name="delete_confirm_body">This item will be permanently deleted. Continue?</string>
+</resources>

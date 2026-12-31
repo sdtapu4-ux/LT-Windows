@@ -1,0 +1,6 @@
+{
+  "name": "LT Windows 11 Launcher",
+  "description": "Windows 11-inspired Android Home Launcher by LT Tapu Sutradhar featuring a customizable desktop, centered acrylic taskbar, Start Menu, real app drawer, SAF File Explorer, Quick Settings, and built-in desktop apps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
