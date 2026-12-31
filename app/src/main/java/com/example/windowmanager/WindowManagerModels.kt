@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,22 +29,44 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CloseFullscreen
 import androidx.compose.material.icons.outlined.CropSquare
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.ViewQuilt
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -53,6 +76,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -82,28 +106,58 @@ import com.example.ui.theme.FluentTeal
 import com.example.ui.theme.LocalAcrylicColors
 import kotlin.math.roundToInt
 
+enum class SnapLayout(val label: String) {
+    FLOATING("Float"),
+    FULL("Maximize"),
+    LEFT_HALF("Left Half"),
+    RIGHT_HALF("Right Half"),
+    TOP_LEFT("Top Left"),
+    TOP_RIGHT("Top Right"),
+    BOTTOM_LEFT("Bottom Left"),
+    BOTTOM_RIGHT("Bottom Right"),
+}
+
 enum class WindowType(
     val title: String,
     val icon: ImageVector,
     val accent: Color,
     val startMaximizedOnCompact: Boolean = true,
+    val category: String = "Productivity",
+    val summary: String = "",
 ) {
-    BROWSER("LT Browser", Icons.Rounded.Public, FluentBlueDarkPrimary),
-    FILE_EXPLORER("File Explorer", Icons.Rounded.Folder, FluentAmber),
-    SETTINGS("Settings", Icons.Rounded.Settings, FluentBlueDarkPrimary),
-    CALCULATOR("Calculator", Icons.Rounded.Calculate, FluentTeal, startMaximizedOnCompact = false),
-    NOTEPAD("Notepad", Icons.Rounded.Description, FluentPurple),
-    CLOCK("Clock", Icons.Rounded.Schedule, FluentBlueDarkPrimary, startMaximizedOnCompact = false),
-    CALENDAR("Calendar", Icons.Rounded.CalendarMonth, FluentCoral),
-    IMAGE_VIEWER("Image Viewer", Icons.Rounded.Image, FluentSuccess),
-    SYSTEM_INFO("System Information", Icons.Rounded.Computer, FluentTeal),
+    BROWSER("LT Browser", Icons.Rounded.Public, FluentBlueDarkPrimary, category = "Internet", summary = "Tabbed HTTPS browser with private mode & downloads"),
+    FILE_EXPLORER("File Explorer", Icons.Rounded.Folder, FluentAmber, category = "System", summary = "Browse internal workspace & SAF folders safely"),
+    PAINT("LT Paint", Icons.Rounded.Brush, FluentCoral, category = "Creative", summary = "Draw freehand, shapes, text stamps & export PNG"),
+    MEDIA_PLAYER("LT Media Player", Icons.Rounded.PlayCircle, FluentPurple, category = "Media", summary = "Local audio/video playback, playlists & SRT subtitles"),
+    TASK_MANAGER("LT Task Manager", Icons.Rounded.Speed, FluentTeal, category = "System", summary = "Live RAM, storage, CPU, battery & open windows"),
+    IMAGE_VIEWER("LT Photos", Icons.Rounded.PhotoLibrary, FluentSuccess, category = "Media", summary = "View, edit brightness/contrast/filters & set wallpaper"),
+    PDF_READER("LT PDF Reader", Icons.Rounded.PictureAsPdf, FluentDanger, category = "Productivity", summary = "Render PDFs, zoom, page jump & bookmarks"),
+    CALENDAR("LT Calendar", Icons.Rounded.CalendarMonth, FluentCoral, category = "Productivity", summary = "Monthly calendar, events & local reminders"),
+    ZIP_MANAGER("LT ZIP Manager", Icons.Rounded.FolderZip, FluentAmber, category = "System", summary = "Create & extract ZIP archives safely"),
+    CLIPBOARD("LT Clipboard", Icons.Rounded.ContentPaste, FluentBlueDarkPrimary, category = "Productivity", summary = "Local clipboard history, pins & privacy pause"),
+    QR_SCANNER("LT QR Scanner", Icons.Rounded.QrCodeScanner, FluentTeal, category = "Tools", summary = "Offline camera & photo QR/barcode scanner"),
+    VOICE_RECORDER("LT Voice Recorder", Icons.Rounded.Mic, FluentDanger, category = "Media", summary = "Local AAC voice recording, waveform & playback"),
+    WIDGETS_BOARD("LT Widgets", Icons.Rounded.Widgets, FluentBlueDarkPrimary, category = "Productivity", summary = "Clock, calendar, quick notes & device stats board"),
+    THEME_STUDIO("LT Theme Studio", Icons.Rounded.Palette, FluentPurple, category = "Personalization", summary = "Wallpapers, accent colors, icons & taskbar studio"),
+    BACKUP_RESTORE("LT Backup & Restore", Icons.Rounded.Backup, FluentSuccess, category = "System", summary = "Export & restore launcher settings via JSON"),
+    RECYCLE_BIN("LT Recycle Bin", Icons.Rounded.Delete, FluentAmber, category = "System", summary = "Restore or permanently delete launcher files"),
+    KEYBOARD_SHORTCUTS("LT Shortcuts", Icons.Rounded.Keyboard, FluentTeal, category = "System", summary = "Physical keyboard shortcut guide & toggle"),
+    SHARE_CENTER("LT Share Center", Icons.Rounded.Share, FluentBlueDarkPrimary, category = "Productivity", summary = "Share files, links, notes & text via Android"),
+    APP_STORE("LT App Store", Icons.Rounded.Storefront, FluentSuccess, category = "System", summary = "Catalog of LT Tapu Sutradhar's free built-in apps"),
+    SYSTEM_INFO("LT System Info", Icons.Rounded.Computer, FluentTeal, category = "System", summary = "Hardware, Android version, RAM & battery specs"),
+    SETTINGS("Settings", Icons.Rounded.Settings, FluentBlueDarkPrimary, category = "System", summary = "System, display, taskbar, Start Menu & launcher prefs"),
+    CALCULATOR("Calculator", Icons.Rounded.Calculate, FluentTeal, startMaximizedOnCompact = false, category = "Tools", summary = "Arithmetic calculator with percent & history"),
+    NOTEPAD("Notepad", Icons.Rounded.Description, FluentPurple, category = "Productivity", summary = "Local multi-note editor with link detection"),
+    CLOCK("Clock", Icons.Rounded.Schedule, FluentBlueDarkPrimary, startMaximizedOnCompact = false, category = "Tools", summary = "Analog/digital clock, stopwatch & timer"),
 }
 
 data class DesktopWindow(
     val id: String,
     val type: WindowType,
+    val desktopIndex: Int = 0,
     val isMinimized: Boolean = false,
     val isMaximized: Boolean = false,
+    val snapLayout: SnapLayout = if (isMaximized) SnapLayout.FULL else SnapLayout.FLOATING,
     val zOrder: Int = 0,
     val offsetXDp: Float = 16f,
     val offsetYDp: Float = 44f,
@@ -120,116 +174,93 @@ fun DesktopWindowFrame(
     onFocus: () -> Unit,
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
+    onApplySnap: (SnapLayout) -> Unit,
     onClose: () -> Unit,
     onDragEnd: (Float, Float) -> Unit,
     content: @Composable () -> Unit,
 ) {
     val acrylic = LocalAcrylicColors.current
     val density = LocalDensity.current
+    var showSnapMenu by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .zIndex(window.zOrder.toFloat()),
     ) {
-        val parentWidthDp = maxWidth.value
-        val parentHeightDp = maxHeight.value
-        val isCompactWidth = parentWidthDp < 560f
-        val effectiveWidthDp = if (window.isMaximized) {
-            parentWidthDp
-        } else if (isCompactWidth) {
-            (parentWidthDp - 20f).coerceAtLeast(260f)
-        } else {
-            (parentWidthDp * 0.68f).coerceIn(360f, 760f)
-        }
-        val effectiveHeightDp = if (window.isMaximized) {
-            parentHeightDp
-        } else {
-            (parentHeightDp * if (window.type == WindowType.CALCULATOR) 0.72f else 0.80f)
-                .coerceIn(320f, 680f)
+        val parentW = maxWidth.value
+        val parentH = maxHeight.value
+        val isCompactWidth = parentW < 560f
+
+        val snap = if (window.isMaximized) SnapLayout.FULL else window.snapLayout
+        val (targetW, targetH, snapX, snapY) = when (snap) {
+            SnapLayout.FULL -> listOf(parentW, parentH, 0f, 0f)
+            SnapLayout.LEFT_HALF -> listOf(parentW * 0.5f, parentH, 0f, 0f)
+            SnapLayout.RIGHT_HALF -> listOf(parentW * 0.5f, parentH, parentW * 0.5f, 0f)
+            SnapLayout.TOP_LEFT -> listOf(parentW * 0.5f, parentH * 0.5f, 0f, 0f)
+            SnapLayout.TOP_RIGHT -> listOf(parentW * 0.5f, parentH * 0.5f, parentW * 0.5f, 0f)
+            SnapLayout.BOTTOM_LEFT -> listOf(parentW * 0.5f, parentH * 0.5f, 0f, parentH * 0.5f)
+            SnapLayout.BOTTOM_RIGHT -> listOf(parentW * 0.5f, parentH * 0.5f, parentW * 0.5f, parentH * 0.5f)
+            SnapLayout.FLOATING -> {
+                val w = if (isCompactWidth) (parentW - 20f).coerceAtLeast(260f) else (parentW * 0.68f).coerceIn(360f, 760f)
+                val h = (parentH * if (window.type == WindowType.CALCULATOR) 0.72f else 0.80f).coerceIn(320f, 680f)
+                listOf(w, h, window.offsetXDp.coerceIn(0f, (parentW - w).coerceAtLeast(0f)), window.offsetYDp.coerceIn(0f, (parentH - h).coerceAtLeast(0f)))
+            }
         }
 
-        var dragOffsetX by remember(window.id, window.offsetXDp, window.isMaximized) {
-            mutableFloatStateOf(
-                if (window.isMaximized) 0f
-                else window.offsetXDp.coerceIn(0f, (parentWidthDp - effectiveWidthDp).coerceAtLeast(0f))
-            )
-        }
-        var dragOffsetY by remember(window.id, window.offsetYDp, window.isMaximized) {
-            mutableFloatStateOf(
-                if (window.isMaximized) 0f
-                else window.offsetYDp.coerceIn(0f, (parentHeightDp - effectiveHeightDp).coerceAtLeast(0f))
-            )
-        }
-
-        val shape = if (window.isMaximized) RoundedCornerShape(0.dp) else RoundedCornerShape(14.dp)
+        var dragOffsetX by remember(window.id, snap, window.offsetXDp) { mutableFloatStateOf(snapX) }
+        var dragOffsetY by remember(window.id, snap, window.offsetYDp) { mutableFloatStateOf(snapY) }
+        val isEdgeToEdge = snap != SnapLayout.FLOATING
+        val shape = if (snap == SnapLayout.FULL) RoundedCornerShape(0.dp) else RoundedCornerShape(12.dp)
         val borderColor = if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else acrylic.panelBorder
 
         AnimatedVisibility(
             visible = !window.isMinimized,
-            enter = if (animationsEnabled) {
-                fadeIn() + scaleIn(initialScale = 0.92f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
-            } else fadeIn(),
-            exit = if (animationsEnabled) {
-                fadeOut() + scaleOut(targetScale = 0.90f)
-            } else fadeOut(),
+            enter = if (animationsEnabled) fadeIn() + scaleIn(initialScale = 0.94f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) else fadeIn(),
+            exit = if (animationsEnabled) fadeOut() + scaleOut(targetScale = 0.92f) else fadeOut(),
         ) {
             Surface(
                 modifier = Modifier
                     .offset {
-                        if (window.isMaximized) IntOffset.Zero
-                        else with(density) {
-                            IntOffset(dragOffsetX.dp.toPx().roundToInt(), dragOffsetY.dp.toPx().roundToInt())
-                        }
+                        with(density) { IntOffset(dragOffsetX.dp.toPx().roundToInt(), dragOffsetY.dp.toPx().roundToInt()) }
                     }
-                    .width(effectiveWidthDp.dp)
-                    .height(effectiveHeightDp.dp)
+                    .width(targetW.dp)
+                    .height(targetH.dp)
                     .then(
-                        if (!window.isMaximized) Modifier.shadow(
-                            elevation = if (isFocused) 20.dp else 8.dp,
-                            shape = shape,
-                            clip = false,
-                        ) else Modifier
+                        if (!isEdgeToEdge) Modifier.shadow(if (isFocused) 20.dp else 8.dp, shape = shape, clip = false)
+                        else Modifier
                     )
                     .clickable(interactionSource = null, indication = null) { onFocus() }
                     .testTag("window_${window.type.name.lowercase()}"),
                 shape = shape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = if (acrylic.isDark) 0.96f else 0.98f),
-                border = if (window.isMaximized) null else BorderStroke(1.dp, borderColor),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = if (acrylic.isDark) 0.97f else 0.99f),
+                border = if (snap == SnapLayout.FULL) null else BorderStroke(1.dp, borderColor),
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
-                    // Draggable Windows 11-style Title Bar
+                    // Draggable Title Bar with Snap Layouts menu
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .background(acrylic.titleBarBackground)
-                            .pointerInput(window.id, window.isMaximized, parentWidthDp, parentHeightDp) {
-                                if (!window.isMaximized) {
+                            .pointerInput(window.id, snap, parentW, parentH) {
+                                if (snap == SnapLayout.FLOATING) {
                                     detectDragGestures(
                                         onDragStart = { onFocus() },
                                         onDragEnd = { onDragEnd(dragOffsetX, dragOffsetY) },
                                         onDrag = { change, dragAmount ->
                                             change.consume()
-                                            val dxDp = dragAmount.x / density.density
-                                            val dyDp = dragAmount.y / density.density
-                                            dragOffsetX = (dragOffsetX + dxDp)
-                                                .coerceIn(0f, (parentWidthDp - effectiveWidthDp).coerceAtLeast(0f))
-                                            dragOffsetY = (dragOffsetY + dyDp)
-                                                .coerceIn(0f, (parentHeightDp - 56f).coerceAtLeast(0f))
+                                            dragOffsetX = (dragOffsetX + dragAmount.x / density.density).coerceIn(0f, (parentW - targetW).coerceAtLeast(0f))
+                                            dragOffsetY = (dragOffsetY + dragAmount.y / density.density).coerceIn(0f, (parentH - 56f).coerceAtLeast(0f))
                                         },
                                     )
                                 }
                             }
-                            .padding(start = 12.dp, end = 2.dp),
+                            .padding(start = 10.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        BuiltInAppBadge(
-                            type = window.type,
-                            sizeDp = 24.dp,
-                            iconSizeDp = 15.dp,
-                        )
-                        Spacer(Modifier.width(10.dp))
+                        BuiltInAppBadge(window.type, sizeDp = 24.dp, iconSizeDp = 15.dp)
+                        Spacer(Modifier.width(8.dp))
                         Text(
                             text = window.type.title,
                             style = MaterialTheme.typography.titleSmall,
@@ -238,45 +269,39 @@ fun DesktopWindowFrame(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        // Window Control Buttons (strict 48dp touch targets)
-                        IconButton(
-                            onClick = onMinimize,
-                            modifier = Modifier.testTag("window_minimize_${window.type.name.lowercase()}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Remove,
-                                contentDescription = "Minimize ${window.type.title}",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        Box {
+                            IconButton(
+                                onClick = { showSnapMenu = true },
+                                modifier = Modifier.testTag("window_snap_${window.type.name.lowercase()}"),
+                            ) {
+                                Icon(Icons.Rounded.ViewQuilt, "Snap layout", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                            }
+                            DropdownMenu(expanded = showSnapMenu, onDismissRequest = { showSnapMenu = false }) {
+                                SnapLayout.entries.forEach { layout ->
+                                    DropdownMenuItem(
+                                        text = { Text(layout.label) },
+                                        onClick = { showSnapMenu = false; onApplySnap(layout) },
+                                    )
+                                }
+                            }
                         }
-                        IconButton(
-                            onClick = onToggleMaximize,
-                            modifier = Modifier.testTag("window_maximize_${window.type.name.lowercase()}"),
-                        ) {
+                        IconButton(onClick = onMinimize) {
+                            Icon(Icons.Rounded.Remove, "Minimize ${window.type.title}", tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = onToggleMaximize) {
                             Icon(
-                                imageVector = if (window.isMaximized) Icons.Outlined.CloseFullscreen else Icons.Outlined.CropSquare,
-                                contentDescription = if (window.isMaximized) "Restore ${window.type.title}" else "Maximize ${window.type.title}",
+                                if (snap == SnapLayout.FULL) Icons.Outlined.CloseFullscreen else Icons.Outlined.CropSquare,
+                                if (snap == SnapLayout.FULL) "Restore" else "Maximize",
                                 tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
-                        IconButton(
-                            onClick = onClose,
-                            modifier = Modifier.testTag("window_close_${window.type.name.lowercase()}"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close ${window.type.title}",
-                                tint = FluentDanger,
-                                modifier = Modifier.size(18.dp),
-                            )
+                        IconButton(onClick = onClose) {
+                            Icon(Icons.Rounded.Close, "Close ${window.type.title}", tint = FluentDanger, modifier = Modifier.size(18.dp))
                         }
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        content()
-                    }
+                    Box(modifier = Modifier.fillMaxSize()) { content() }
                 }
             }
         }
@@ -286,18 +311,26 @@ fun DesktopWindowFrame(
 @Composable
 fun TaskViewOverlay(
     windows: List<DesktopWindow>,
+    virtualDesktopCount: Int,
+    virtualDesktopNames: List<String>,
+    activeDesktopIndex: Int,
+    onSwitchDesktop: (Int) -> Unit,
+    onAddDesktop: () -> Unit,
+    onMoveWindowToDesktop: (String, Int) -> Unit,
     onSelectWindow: (String) -> Unit,
     onCloseWindow: (String) -> Unit,
     onOpenDesktop: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val acrylic = LocalAcrylicColors.current
+    val currentWindows = windows.filter { it.desktopIndex == activeDesktopIndex }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.56f))
+            .background(Color.Black.copy(alpha = 0.60f))
             .clickable(interactionSource = null, indication = null) { onDismiss() }
-            .padding(horizontal = 20.dp, vertical = 28.dp),
+            .padding(horizontal = 20.dp, vertical = 22.dp),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
@@ -306,15 +339,11 @@ fun TaskViewOverlay(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column {
+                    Text("Task View", style = MaterialTheme.typography.headlineSmall, color = Color.White)
                     Text(
-                        text = "Task View",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = Color.White,
-                    )
-                    Text(
-                        text = if (windows.isEmpty()) "No built-in windows open" else "${windows.size} active launcher window(s)",
+                        "${virtualDesktopNames.getOrElse(activeDesktopIndex) { "Desktop ${activeDesktopIndex + 1}" }} • ${currentWindows.size} window(s)",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.White.copy(alpha = 0.78f),
+                        color = Color.White.copy(alpha = 0.8f),
                     )
                 }
                 Surface(
@@ -322,114 +351,95 @@ fun TaskViewOverlay(
                     shape = RoundedCornerShape(10.dp),
                     color = acrylic.panelBackground,
                     border = BorderStroke(1.dp, acrylic.panelBorder),
-                    modifier = Modifier.testTag("taskview_show_desktop"),
                 ) {
-                    Text(
-                        text = "Show Desktop",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    Text("Show Desktop", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp))
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            // LT Virtual Desktops Strip
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (i in 0 until virtualDesktopCount) {
+                    val label = virtualDesktopNames.getOrElse(i) { "Desktop ${i + 1}" }
+                    val count = windows.count { it.desktopIndex == i }
+                    FilterChip(
+                        selected = activeDesktopIndex == i,
+                        onClick = { onSwitchDesktop(i) },
+                        leadingIcon = { Icon(Icons.Rounded.DesktopWindows, null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("$label ($count)") },
+                    )
+                }
+                if (virtualDesktopCount < 4) {
+                    FilterChip(
+                        selected = false,
+                        onClick = onAddDesktop,
+                        leadingIcon = { Icon(Icons.Rounded.Add, null, modifier = Modifier.size(16.dp)) },
+                        label = { Text("New Desktop") },
                     )
                 }
             }
-            Spacer(Modifier.height(20.dp))
-            if (windows.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = acrylic.panelBackground,
-                        border = BorderStroke(1.dp, acrylic.panelBorder),
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Computer,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(40.dp),
-                            )
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                text = "Your workspace is clear",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = "Open File Explorer, Notepad, or Settings to multitask inside the launcher.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+
+            Spacer(Modifier.height(16.dp))
+            if (currentWindows.isEmpty()) {
+                Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Surface(shape = RoundedCornerShape(16.dp), color = acrylic.panelBackground, border = BorderStroke(1.dp, acrylic.panelBorder)) {
+                        Column(modifier = Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Icon(Icons.Rounded.Computer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(36.dp))
+                            Spacer(Modifier.height(8.dp))
+                            Text("This virtual desktop is clear", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
             } else {
                 LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 180.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 84.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    items(windows, key = { it.id }) { win ->
+                    items(currentWindows, key = { it.id }) { win ->
                         Surface(
                             onClick = { onSelectWindow(win.id) },
                             shape = RoundedCornerShape(14.dp),
                             color = acrylic.panelBackground,
                             border = BorderStroke(1.dp, acrylic.panelBorder),
-                            modifier = Modifier.testTag("taskview_card_${win.type.name.lowercase()}"),
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    BuiltInAppBadge(win.type, sizeDp = 28.dp, iconSizeDp = 16.dp)
+                            Column(modifier = Modifier.padding(12.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    BuiltInAppBadge(win.type, sizeDp = 26.dp, iconSizeDp = 15.dp)
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = win.type.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
+                                    Text(win.type.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                     IconButton(onClick = { onCloseWindow(win.id) }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = "Close ${win.type.title}",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                        Icon(Icons.Rounded.Close, "Close", modifier = Modifier.size(16.dp))
                                     }
                                 }
-                                Spacer(Modifier.height(10.dp))
+                                Spacer(Modifier.height(6.dp))
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(64.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(win.type.accent.copy(alpha = 0.14f)),
+                                    modifier = Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(8.dp)).background(win.type.accent.copy(alpha = 0.14f)),
                                     horizontalArrangement = Arrangement.Center,
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        Box(Modifier.size(8.dp).clip(CircleShape).background(FluentMinimize))
-                                        Box(Modifier.size(8.dp).clip(CircleShape).background(FluentMaximize))
-                                        Box(Modifier.size(8.dp).clip(CircleShape).background(FluentDanger))
-                                    }
-                                    Spacer(Modifier.width(10.dp))
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(FluentMinimize))
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(FluentMaximize))
+                                    Spacer(Modifier.width(4.dp))
+                                    Box(Modifier.size(8.dp).clip(CircleShape).background(FluentDanger))
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(win.snapLayout.label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                                }
+                                if (virtualDesktopCount > 1) {
+                                    Spacer(Modifier.height(6.dp))
+                                    val nextDesktop = (activeDesktopIndex + 1) % virtualDesktopCount
                                     Text(
-                                        text = if (win.isMinimized) "Minimized" else if (win.isMaximized) "Maximized" else "Windowed",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        text = "Move to Desktop ${nextDesktop + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.clickable { onMoveWindowToDesktop(win.id, nextDesktop) }.padding(vertical = 4.dp),
                                     )
                                 }
                             }

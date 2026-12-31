@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.browser.LtBrowserController
 import com.example.datastore.CalendarEventItem
+import com.example.datastore.ClipboardEntry
 import com.example.datastore.DesktopShortcut
 import com.example.datastore.IconSizePreset
 import com.example.datastore.LauncherPreferencesRepository
@@ -18,8 +19,10 @@ import com.example.datastore.TaskbarAlignment
 import com.example.datastore.ThemeMode
 import com.example.datastore.WallpaperScaleMode
 import com.example.datastore.defaultDesktopShortcuts
+import com.example.ui.theme.AccentPreset
 import com.example.wallpaper.saveCustomWallpaperToInternalStorage
 import com.example.windowmanager.DesktopWindow
+import com.example.windowmanager.SnapLayout
 import com.example.windowmanager.WindowType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -59,6 +62,7 @@ data class LauncherUiState(
     val statusToast: String? = null,
     val notifications: List<LauncherNotification> = emptyList(),
     val desktopRefreshTick: Int = 0,
+    val activeDesktopIndex: Int = 0,
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
@@ -323,6 +327,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 state.copy(
                     windows = updated,
                     focusedWindowId = existing.id,
+                    activeDesktopIndex = existing.desktopIndex,
                     isStartMenuOpen = false,
                     isTaskViewOpen = false,
                     isQuickSettingsOpen = false,
@@ -331,11 +336,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             } else {
                 val cascade = (state.windows.size % 5) * 18f
+                val startSnap = if (type.startMaximizedOnCompact) SnapLayout.FULL else SnapLayout.FLOATING
                 val newWin = DesktopWindow(
                     id = "win_${type.name}_${System.currentTimeMillis()}",
                     type = type,
+                    desktopIndex = state.activeDesktopIndex,
                     isMinimized = false,
                     isMaximized = type.startMaximizedOnCompact,
+                    snapLayout = startSnap,
                     zOrder = newZ,
                     offsetXDp = 12f + cascade,
                     offsetYDp = 42f + cascade,
@@ -374,11 +382,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun focusWindow(windowId: String) {
         val newZ = nextZOrder++
         _uiState.update { state ->
+            val targetDesk = state.windows.firstOrNull { it.id == windowId }?.desktopIndex ?: state.activeDesktopIndex
             state.copy(
                 windows = state.windows.map {
                     if (it.id == windowId) it.copy(isMinimized = false, zOrder = newZ) else it
                 },
                 focusedWindowId = windowId,
+                activeDesktopIndex = targetDesk,
                 isTaskViewOpen = false,
             )
         }
@@ -389,7 +399,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val updated = state.windows.map {
                 if (it.id == windowId) it.copy(isMinimized = true) else it
             }
-            val nextFocused = updated.filter { !it.isMinimized }.maxByOrNull { it.zOrder }?.id
+            val nextFocused = updated.filter { !it.isMinimized && it.desktopIndex == state.activeDesktopIndex }.maxByOrNull { it.zOrder }?.id
             state.copy(windows = updated, focusedWindowId = nextFocused)
         }
     }
@@ -397,7 +407,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun minimizeAllWindows() {
         _uiState.update { state ->
             state.copy(
-                windows = state.windows.map { it.copy(isMinimized = true) },
+                windows = state.windows.map {
+                    if (it.desktopIndex == state.activeDesktopIndex) it.copy(isMinimized = true) else it
+                },
                 focusedWindowId = null,
                 isTaskViewOpen = false,
             )
@@ -408,17 +420,76 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         _uiState.update { state ->
             state.copy(
                 windows = state.windows.map {
-                    if (it.id == windowId) it.copy(isMaximized = !it.isMaximized) else it
+                    if (it.id == windowId) {
+                        val nextMax = !it.isMaximized
+                        it.copy(isMaximized = nextMax, snapLayout = if (nextMax) SnapLayout.FULL else SnapLayout.FLOATING)
+                    } else it
                 }
             )
         }
+    }
+
+    fun applyWindowSnap(windowId: String, layout: SnapLayout) {
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map {
+                    if (it.id == windowId) {
+                        it.copy(
+                            isMinimized = false,
+                            isMaximized = layout == SnapLayout.FULL,
+                            snapLayout = layout,
+                        )
+                    } else it
+                },
+                focusedWindowId = windowId,
+            )
+        }
+    }
+
+    fun switchVirtualDesktop(index: Int) {
+        val count = settings.value.virtualDesktopCount.coerceIn(1, 4)
+        val safeIdx = index.coerceIn(0, count - 1)
+        _uiState.update { state ->
+            val nextFocused = state.windows.filter { !it.isMinimized && it.desktopIndex == safeIdx }.maxByOrNull { it.zOrder }?.id
+            state.copy(activeDesktopIndex = safeIdx, focusedWindowId = nextFocused)
+        }
+        showToast(settings.value.virtualDesktopNames.getOrElse(safeIdx) { "Desktop ${safeIdx + 1}" })
+    }
+
+    fun addVirtualDesktop() {
+        viewModelScope.launch {
+            val curCount = settings.value.virtualDesktopCount
+            if (curCount >= 4) {
+                showToast("Maximum 4 virtual desktops reached")
+                return@launch
+            }
+            val nextCount = curCount + 1
+            val names = settings.value.virtualDesktopNames.toMutableList()
+            while (names.size < nextCount) names.add("Desktop ${names.size + 1}")
+            prefsRepository.setVirtualDesktops(nextCount, names)
+            _uiState.update { it.copy(activeDesktopIndex = nextCount - 1) }
+            showToast("Created ${names.last()}")
+        }
+    }
+
+    fun moveWindowToDesktop(windowId: String, desktopIndex: Int) {
+        val count = settings.value.virtualDesktopCount.coerceIn(1, 4)
+        val safeIdx = desktopIndex.coerceIn(0, count - 1)
+        _uiState.update { state ->
+            state.copy(
+                windows = state.windows.map {
+                    if (it.id == windowId) it.copy(desktopIndex = safeIdx, isMinimized = false) else it
+                }
+            )
+        }
+        showToast("Moved window to ${settings.value.virtualDesktopNames.getOrElse(safeIdx) { "Desktop ${safeIdx + 1}" }}")
     }
 
     fun updateWindowPosition(windowId: String, xDp: Float, yDp: Float) {
         _uiState.update { state ->
             state.copy(
                 windows = state.windows.map {
-                    if (it.id == windowId) it.copy(offsetXDp = xDp, offsetYDp = yDp) else it
+                    if (it.id == windowId) it.copy(offsetXDp = xDp, offsetYDp = yDp, snapLayout = SnapLayout.FLOATING, isMaximized = false) else it
                 }
             )
         }
@@ -427,7 +498,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun closeWindow(windowId: String) {
         _uiState.update { state ->
             val remaining = state.windows.filterNot { it.id == windowId }
-            val nextFocused = remaining.filter { !it.isMinimized }.maxByOrNull { it.zOrder }?.id
+            val nextFocused = remaining.filter { !it.isMinimized && it.desktopIndex == state.activeDesktopIndex }.maxByOrNull { it.zOrder }?.id
             state.copy(windows = remaining, focusedWindowId = nextFocused)
         }
     }
@@ -677,4 +748,74 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             showToast("Launcher settings reset to defaults")
         }
     }
+
+    // Feature Expansion Actions
+    fun setAccentPreset(preset: AccentPreset) = viewModelScope.launch {
+        prefsRepository.setAccentPreset(preset)
+        showToast("Accent color: ${preset.label}")
+    }
+
+    fun setKeyboardShortcutsEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsRepository.setKeyboardShortcutsEnabled(enabled)
+        showToast(if (enabled) "Keyboard shortcuts enabled" else "Keyboard shortcuts disabled")
+    }
+
+    fun captureClipboardText(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || settings.value.clipboardPaused) return
+        viewModelScope.launch {
+            val current = settings.value.clipboardHistory
+            val existing = current.firstOrNull { it.text == clean }
+            val updated = if (existing != null) {
+                listOf(existing.copy(timestampMillis = System.currentTimeMillis())) + current.filterNot { it.id == existing.id }
+            } else {
+                listOf(ClipboardEntry(UUID.randomUUID().toString(), clean, System.currentTimeMillis(), pinned = false)) + current
+            }.take(50)
+            prefsRepository.setClipboardHistory(updated)
+        }
+    }
+
+    fun toggleClipboardPin(id: String) = viewModelScope.launch {
+        val updated = settings.value.clipboardHistory.map {
+            if (it.id == id) it.copy(pinned = !it.pinned) else it
+        }
+        prefsRepository.setClipboardHistory(updated)
+    }
+
+    fun deleteClipboardEntry(id: String) = viewModelScope.launch {
+        prefsRepository.setClipboardHistory(settings.value.clipboardHistory.filterNot { it.id == id })
+    }
+
+    fun clearClipboardHistory() = viewModelScope.launch {
+        prefsRepository.setClipboardHistory(settings.value.clipboardHistory.filter { it.pinned })
+        showToast("Cleared unpinned clipboard items")
+    }
+
+    fun setClipboardPaused(paused: Boolean) = viewModelScope.launch {
+        prefsRepository.setClipboardPaused(paused)
+        showToast(if (paused) "Clipboard history paused" else "Clipboard history resumed")
+    }
+
+    fun togglePdfBookmark(docKey: String, pageIndex: Int) = viewModelScope.launch {
+        val map = settings.value.pdfBookmarks.toMutableMap()
+        val set = map[docKey].orEmpty().toMutableSet()
+        val added = if (pageIndex in set) {
+            set.remove(pageIndex); false
+        } else {
+            set.add(pageIndex); true
+        }
+        if (set.isEmpty()) map.remove(docKey) else map[docKey] = set
+        prefsRepository.setPdfBookmarks(map)
+        showToast(if (added) "Bookmarked page ${pageIndex + 1}" else "Removed bookmark")
+    }
+
+    fun searchWebInBrowser(query: String) {
+        val prefix = settings.value.browserSettings.defaultSearchEngine.queryPrefix
+        val url = if (query.startsWith("http://") || query.startsWith("https://")) query
+        else prefix + Uri.encode(query)
+        openUrlInBrowser(url)
+    }
+
+    suspend fun exportBackupJson(): String = prefsRepository.exportBackupJson()
+    suspend fun importBackupJson(rawJson: String): Boolean = prefsRepository.importBackupJson(rawJson)
 }

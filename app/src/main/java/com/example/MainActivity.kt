@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -49,6 +50,21 @@ import com.example.datastore.ThemeMode
 import com.example.desktop.DesktopScreen
 import com.example.fileexplorer.FileExplorerApp
 import com.example.launcher.LauncherViewModel
+import com.example.modules.AppStoreApp
+import com.example.modules.BackupRestoreApp
+import com.example.modules.ClipboardApp
+import com.example.modules.KeyboardShortcutsApp
+import com.example.modules.MediaPlayerApp
+import com.example.modules.PaintApp
+import com.example.modules.PdfReaderApp
+import com.example.modules.QrScannerApp
+import com.example.modules.RecycleBinApp
+import com.example.modules.ShareCenterApp
+import com.example.modules.TaskManagerApp
+import com.example.modules.ThemeStudioApp
+import com.example.modules.VoiceRecorderApp
+import com.example.modules.WidgetsBoardApp
+import com.example.modules.ZipManagerApp
 import com.example.notificationcenter.NotificationCenterOverlay
 import com.example.quicksettings.QuickSettingsOverlay
 import com.example.settings.SettingsApp
@@ -58,6 +74,7 @@ import com.example.ui.theme.LocalAcrylicColors
 import com.example.ui.theme.MyApplicationTheme
 import com.example.wallpaper.DesktopWallpaperLayer
 import com.example.windowmanager.DesktopWindowFrame
+import com.example.windowmanager.SnapLayout
 import com.example.windowmanager.TaskViewOverlay
 import com.example.windowmanager.WindowType
 import kotlinx.coroutines.delay
@@ -76,7 +93,7 @@ class MainActivity : ComponentActivity() {
                 ThemeMode.LIGHT -> false
                 ThemeMode.SYSTEM -> isSystemInDarkTheme()
             }
-            MyApplicationTheme(darkTheme = darkTheme) {
+            MyApplicationTheme(darkTheme = darkTheme, accentPreset = settings.accentPreset) {
                 LauncherRootScreen(viewModel = viewModel)
             }
         }
@@ -92,6 +109,60 @@ class MainActivity : ComponentActivity() {
         if (intent.hasCategory(Intent.CATEGORY_HOME)) {
             viewModel.onHomePressed()
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN && viewModel.settings.value.keyboardShortcutsEnabled) {
+            val ctrl = event.isCtrlPressed
+            val alt = event.isAltPressed
+            val shift = event.isShiftPressed
+            if (ctrl) {
+                val focusedId = viewModel.uiState.value.focusedWindowId
+                when {
+                    alt && event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> {
+                        viewModel.switchVirtualDesktop(event.keyCode - KeyEvent.KEYCODE_1)
+                        return true
+                    }
+                    shift && event.keyCode == KeyEvent.KEYCODE_ESCAPE -> {
+                        viewModel.openWindow(WindowType.TASK_MANAGER); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_SPACE -> {
+                        viewModel.toggleStartMenu(); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_TAB -> {
+                        viewModel.toggleTaskView(); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_D -> {
+                        viewModel.minimizeAllWindows(); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_E -> {
+                        viewModel.openWindow(WindowType.FILE_EXPLORER); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_B -> {
+                        viewModel.openWindow(WindowType.BROWSER); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_I -> {
+                        viewModel.openWindow(WindowType.SETTINGS); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_W && focusedId != null -> {
+                        viewModel.closeWindow(focusedId); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_LEFT && focusedId != null -> {
+                        viewModel.applyWindowSnap(focusedId, SnapLayout.LEFT_HALF); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && focusedId != null -> {
+                        viewModel.applyWindowSnap(focusedId, SnapLayout.RIGHT_HALF); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_UP && focusedId != null -> {
+                        viewModel.applyWindowSnap(focusedId, SnapLayout.FULL); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_DPAD_DOWN && focusedId != null -> {
+                        viewModel.applyWindowSnap(focusedId, SnapLayout.FLOATING); return true
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
     }
 }
 
@@ -196,104 +267,196 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                 onDismissWelcomeBanner = { viewModel.dismissWelcomeBanner() },
             )
 
-            // 3. Open Built-In Application Windows
-            uiState.windows.sortedBy { it.zOrder }.forEach { window ->
-                DesktopWindowFrame(
-                    window = window,
-                    isFocused = window.id == uiState.focusedWindowId,
-                    animationsEnabled = settings.animationsEnabled,
-                    onFocus = { viewModel.focusWindow(window.id) },
-                    onMinimize = { viewModel.minimizeWindow(window.id) },
-                    onToggleMaximize = { viewModel.toggleMaximizeWindow(window.id) },
-                    onClose = { viewModel.closeWindow(window.id) },
-                    onDragEnd = { x, y -> viewModel.updateWindowPosition(window.id, x, y) },
-                ) {
-                    when (window.type) {
-                        WindowType.BROWSER -> LtBrowserApp(
-                            controller = viewModel.browserController,
-                            settings = settings.browserSettings,
-                            bookmarks = settings.browserBookmarks,
-                            history = settings.browserHistory,
-                            downloads = settings.browserDownloads,
-                            savedTabs = settings.savedBrowserTabs,
-                            initialUrl = window.extraUrl,
-                            launcherIsDark = acrylic.isDark,
-                        )
-                        WindowType.FILE_EXPLORER -> FileExplorerApp(
-                            onOpenImageFile = { path ->
-                                viewModel.openWindow(WindowType.IMAGE_VIEWER, extraImagePath = path)
-                            },
-                            onToast = { viewModel.showToast(it) },
-                        )
-                        WindowType.SETTINGS -> SettingsApp(
-                            initialCategoryName = window.settingsInitialCategory,
-                            settings = settings,
-                            systemStatus = uiState.systemStatus,
-                            isDefaultHome = uiState.isDefaultHome,
-                            currentDefaultLauncher = uiState.currentDefaultLauncher,
-                            installedAppsCount = uiState.installedApps.size,
-                            appRepository = viewModel.appRepository,
-                            onSetThemeMode = { viewModel.setThemeMode(it) },
-                            onSelectWallpaperPreset = { viewModel.setWallpaperPreset(it) },
-                            onPickCustomWallpaperUri = { viewModel.applyCustomWallpaperUri(it) },
-                            onSetWallpaperScaleMode = { viewModel.setWallpaperScaleMode(it) },
-                            onSetWallpaperDim = { viewModel.setWallpaperDimAlpha(it) },
-                            onSetIconSize = { viewModel.setIconSize(it) },
-                            onSetTaskbarAlignment = { viewModel.setTaskbarAlignment(it) },
-                            onSetTaskbarVisible = { viewModel.setTaskbarVisible(it) },
-                            onSetTaskbarAutoHide = { viewModel.setTaskbarAutoHide(it) },
-                            onSetStartMenuLayout = { viewModel.setStartMenuLayout(it) },
-                            onSetAnimationsEnabled = { viewModel.setAnimationsEnabled(it) },
-                            onSetUse24HourClock = { viewModel.setUse24HourClock(it) },
-                            onSetShowDesktopClock = { viewModel.setShowDesktopClock(it) },
-                            onSetLanguageLabel = { viewModel.setLanguageLabel(it) },
-                            onVolumeChange = { viewModel.setMediaVolume(it) },
-                            onResetDesktopGrid = { viewModel.resetDesktopGrid() },
-                            onResetAllSettings = { viewModel.resetAllSettings() },
-                            onOpenAppDrawer = { viewModel.toggleStartMenu(openToAllApps = true) },
-                            onOpenSystemInfo = { viewModel.openWindow(WindowType.SYSTEM_INFO) },
-                        )
-                        WindowType.CALCULATOR -> CalculatorApp()
-                        WindowType.NOTEPAD -> NotepadApp(
-                            notes = settings.notes,
-                            onSaveNote = { viewModel.saveNote(it) },
-                            onDeleteNote = { viewModel.deleteNote(it) },
-                            onOpenUrlInBrowser = { url -> viewModel.openUrlInBrowser(url) },
-                            onToast = { viewModel.showToast(it) },
-                        )
-                        WindowType.CLOCK -> ClockApp(use24HourClock = settings.use24HourClock)
-                        WindowType.CALENDAR -> CalendarApp(
-                            events = settings.calendarEvents,
-                            onAddEvent = { date, title -> viewModel.addCalendarEvent(date, title) },
-                            onDeleteEvent = { viewModel.deleteCalendarEvent(it) },
-                        )
-                        WindowType.IMAGE_VIEWER -> ImageViewerApp(
-                            initialImagePath = window.extraImagePath,
-                            onSetWallpaperUri = { viewModel.applyCustomWallpaperUri(it) },
-                            onSetWallpaperFile = { viewModel.applyCustomWallpaperFile(it) },
-                            onSetWallpaperPreset = { viewModel.setWallpaperPreset(it) },
-                        )
-                        WindowType.SYSTEM_INFO -> {
-                            var tick by remember { mutableStateOf(0) }
-                            val hardware = remember(tick) { viewModel.systemStatusHelper.readHardwareSummary() }
-                            SystemInfoApp(
-                                hardware = hardware,
+            // 3. Open Built-In Application Windows for Active Virtual Desktop
+            uiState.windows
+                .filter { it.desktopIndex == uiState.activeDesktopIndex }
+                .sortedBy { it.zOrder }
+                .forEach { window ->
+                    DesktopWindowFrame(
+                        window = window,
+                        isFocused = window.id == uiState.focusedWindowId,
+                        animationsEnabled = settings.animationsEnabled,
+                        onFocus = { viewModel.focusWindow(window.id) },
+                        onMinimize = { viewModel.minimizeWindow(window.id) },
+                        onToggleMaximize = { viewModel.toggleMaximizeWindow(window.id) },
+                        onApplySnap = { layout -> viewModel.applyWindowSnap(window.id, layout) },
+                        onClose = { viewModel.closeWindow(window.id) },
+                        onDragEnd = { x, y -> viewModel.updateWindowPosition(window.id, x, y) },
+                    ) {
+                        when (window.type) {
+                            WindowType.BROWSER -> LtBrowserApp(
+                                controller = viewModel.browserController,
+                                settings = settings.browserSettings,
+                                bookmarks = settings.browserBookmarks,
+                                history = settings.browserHistory,
+                                downloads = settings.browserDownloads,
+                                savedTabs = settings.savedBrowserTabs,
+                                initialUrl = window.extraUrl,
+                                launcherIsDark = acrylic.isDark,
+                            )
+                            WindowType.FILE_EXPLORER -> FileExplorerApp(
+                                onOpenImageFile = { path ->
+                                    viewModel.openWindow(WindowType.IMAGE_VIEWER, extraImagePath = path)
+                                },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.PAINT -> PaintApp(onToast = { viewModel.showToast(it) })
+                            WindowType.MEDIA_PLAYER -> MediaPlayerApp(onToast = { viewModel.showToast(it) })
+                            WindowType.TASK_MANAGER -> TaskManagerApp(
+                                openWindows = uiState.windows,
+                                virtualDesktopNames = settings.virtualDesktopNames,
                                 systemStatus = uiState.systemStatus,
-                                isDefaultHome = uiState.isDefaultHome,
-                                onRefresh = {
-                                    viewModel.refreshSystemStatus()
-                                    tick++
+                                readHardware = { viewModel.systemStatusHelper.readHardwareSummary() },
+                                onRefreshSystem = { viewModel.refreshSystemStatus() },
+                                onFocusWindow = { viewModel.focusWindow(it) },
+                                onCloseWindow = { viewModel.closeWindow(it) },
+                            )
+                            WindowType.IMAGE_VIEWER -> ImageViewerApp(
+                                initialImagePath = window.extraImagePath,
+                                onSetWallpaperUri = { viewModel.applyCustomWallpaperUri(it) },
+                                onSetWallpaperFile = { viewModel.applyCustomWallpaperFile(it) },
+                                onSetWallpaperPreset = { viewModel.setWallpaperPreset(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.PDF_READER -> PdfReaderApp(
+                                allBookmarks = settings.pdfBookmarks,
+                                onToggleBookmark = { docKey, pageIdx -> viewModel.togglePdfBookmark(docKey, pageIdx) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.CALENDAR -> CalendarApp(
+                                events = settings.calendarEvents,
+                                onAddEvent = { date, title -> viewModel.addCalendarEvent(date, title) },
+                                onDeleteEvent = { viewModel.deleteCalendarEvent(it) },
+                            )
+                            WindowType.ZIP_MANAGER -> ZipManagerApp(onToast = { viewModel.showToast(it) })
+                            WindowType.CLIPBOARD -> ClipboardApp(
+                                history = settings.clipboardHistory,
+                                isPaused = settings.clipboardPaused,
+                                onCaptureText = { viewModel.captureClipboardText(it) },
+                                onTogglePin = { viewModel.toggleClipboardPin(it) },
+                                onDeleteEntry = { viewModel.deleteClipboardEntry(it) },
+                                onClearAll = { viewModel.clearClipboardHistory() },
+                                onSetPaused = { viewModel.setClipboardPaused(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.QR_SCANNER -> QrScannerApp(
+                                onOpenUrlInBrowser = { viewModel.openUrlInBrowser(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.VOICE_RECORDER -> VoiceRecorderApp(onToast = { viewModel.showToast(it) })
+                            WindowType.WIDGETS_BOARD -> WidgetsBoardApp(
+                                use24HourClock = settings.use24HourClock,
+                                systemStatus = uiState.systemStatus,
+                                readHardware = { viewModel.systemStatusHelper.readHardwareSummary() },
+                                calendarEvents = settings.calendarEvents,
+                                notes = settings.notes,
+                                onSaveQuickNote = { viewModel.saveNote(it); viewModel.showToast("Quick note saved") },
+                                onOpenWindow = { viewModel.openWindow(it) },
+                                onSearchWeb = { viewModel.searchWebInBrowser(it) },
+                            )
+                            WindowType.THEME_STUDIO -> ThemeStudioApp(
+                                settings = settings,
+                                onSetThemeMode = { viewModel.setThemeMode(it) },
+                                onSetAccentPreset = { viewModel.setAccentPreset(it) },
+                                onSelectWallpaperPreset = { viewModel.setWallpaperPreset(it) },
+                                onPickCustomWallpaperUri = { viewModel.applyCustomWallpaperUri(it) },
+                                onSetWallpaperScaleMode = { viewModel.setWallpaperScaleMode(it) },
+                                onSetWallpaperDim = { viewModel.setWallpaperDimAlpha(it) },
+                                onSetIconSize = { viewModel.setIconSize(it) },
+                                onSetTaskbarAlignment = { viewModel.setTaskbarAlignment(it) },
+                                onSetTaskbarVisible = { viewModel.setTaskbarVisible(it) },
+                                onSetTaskbarAutoHide = { viewModel.setTaskbarAutoHide(it) },
+                                onSetStartMenuLayout = { viewModel.setStartMenuLayout(it) },
+                                onSetAnimationsEnabled = { viewModel.setAnimationsEnabled(it) },
+                            )
+                            WindowType.BACKUP_RESTORE -> BackupRestoreApp(
+                                onExportJson = { viewModel.exportBackupJson() },
+                                onImportJson = { viewModel.importBackupJson(it) },
+                                onResetDefaults = { viewModel.resetAllSettings() },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.RECYCLE_BIN -> RecycleBinApp(onToast = { viewModel.showToast(it) })
+                            WindowType.KEYBOARD_SHORTCUTS -> KeyboardShortcutsApp(
+                                enabled = settings.keyboardShortcutsEnabled,
+                                onSetEnabled = { viewModel.setKeyboardShortcutsEnabled(it) },
+                            )
+                            WindowType.SHARE_CENTER -> ShareCenterApp(
+                                notes = settings.notes,
+                                bookmarks = settings.browserBookmarks,
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.APP_STORE -> AppStoreApp(
+                                pinnedApps = settings.pinnedApps,
+                                onOpenWindow = { viewModel.openWindow(it) },
+                                onTogglePin = { viewModel.togglePin(it) },
+                                onAddToDesktop = { wt ->
+                                    viewModel.addShortcutToDesktop(wt.title, com.example.datastore.ShortcutKind.BUILT_IN, wt.name)
                                 },
                             )
+                            WindowType.SETTINGS -> SettingsApp(
+                                initialCategoryName = window.settingsInitialCategory,
+                                settings = settings,
+                                systemStatus = uiState.systemStatus,
+                                isDefaultHome = uiState.isDefaultHome,
+                                currentDefaultLauncher = uiState.currentDefaultLauncher,
+                                installedAppsCount = uiState.installedApps.size,
+                                appRepository = viewModel.appRepository,
+                                onSetThemeMode = { viewModel.setThemeMode(it) },
+                                onSelectWallpaperPreset = { viewModel.setWallpaperPreset(it) },
+                                onPickCustomWallpaperUri = { viewModel.applyCustomWallpaperUri(it) },
+                                onSetWallpaperScaleMode = { viewModel.setWallpaperScaleMode(it) },
+                                onSetWallpaperDim = { viewModel.setWallpaperDimAlpha(it) },
+                                onSetIconSize = { viewModel.setIconSize(it) },
+                                onSetTaskbarAlignment = { viewModel.setTaskbarAlignment(it) },
+                                onSetTaskbarVisible = { viewModel.setTaskbarVisible(it) },
+                                onSetTaskbarAutoHide = { viewModel.setTaskbarAutoHide(it) },
+                                onSetStartMenuLayout = { viewModel.setStartMenuLayout(it) },
+                                onSetAnimationsEnabled = { viewModel.setAnimationsEnabled(it) },
+                                onSetUse24HourClock = { viewModel.setUse24HourClock(it) },
+                                onSetShowDesktopClock = { viewModel.setShowDesktopClock(it) },
+                                onSetLanguageLabel = { viewModel.setLanguageLabel(it) },
+                                onVolumeChange = { viewModel.setMediaVolume(it) },
+                                onResetDesktopGrid = { viewModel.resetDesktopGrid() },
+                                onResetAllSettings = { viewModel.resetAllSettings() },
+                                onOpenAppDrawer = { viewModel.toggleStartMenu(openToAllApps = true) },
+                                onOpenSystemInfo = { viewModel.openWindow(WindowType.SYSTEM_INFO) },
+                            )
+                            WindowType.CALCULATOR -> CalculatorApp()
+                            WindowType.NOTEPAD -> NotepadApp(
+                                notes = settings.notes,
+                                onSaveNote = { viewModel.saveNote(it) },
+                                onDeleteNote = { viewModel.deleteNote(it) },
+                                onOpenUrlInBrowser = { url -> viewModel.openUrlInBrowser(url) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.CLOCK -> ClockApp(use24HourClock = settings.use24HourClock)
+                            WindowType.SYSTEM_INFO -> {
+                                var tick by remember { mutableStateOf(0) }
+                                val hardware = remember(tick) { viewModel.systemStatusHelper.readHardwareSummary() }
+                                SystemInfoApp(
+                                    hardware = hardware,
+                                    systemStatus = uiState.systemStatus,
+                                    isDefaultHome = uiState.isDefaultHome,
+                                    onRefresh = {
+                                        viewModel.refreshSystemStatus()
+                                        tick++
+                                    },
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            // 4. Task View Overlay
+            // 4. Task View Overlay with LT Virtual Desktops
             if (uiState.isTaskViewOpen) {
                 TaskViewOverlay(
                     windows = uiState.windows,
+                    virtualDesktopCount = settings.virtualDesktopCount,
+                    virtualDesktopNames = settings.virtualDesktopNames,
+                    activeDesktopIndex = uiState.activeDesktopIndex,
+                    onSwitchDesktop = { viewModel.switchVirtualDesktop(it) },
+                    onAddDesktop = { viewModel.addVirtualDesktop() },
+                    onMoveWindowToDesktop = { winId, deskIdx -> viewModel.moveWindowToDesktop(winId, deskIdx) },
                     onSelectWindow = { viewModel.focusWindow(it) },
                     onCloseWindow = { viewModel.closeWindow(it) },
                     onOpenDesktop = { viewModel.minimizeAllWindows() },

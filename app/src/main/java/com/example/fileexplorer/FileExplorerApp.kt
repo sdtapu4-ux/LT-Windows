@@ -429,25 +429,43 @@ fun FileExplorerApp(
 
     val dTarget = deleteTarget
     if (dTarget != null) {
+        val isLocal = dTarget.localFile != null
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Confirm Delete") },
-            text = { Text("Permanently delete \"${dTarget.name}\"?") },
+            title = { Text(if (isLocal) "Move to Recycle Bin?" else "Confirm Delete") },
+            text = {
+                Text(
+                    if (isLocal) "Move \"${dTarget.name}\" to LT Recycle Bin? You can restore it anytime."
+                    else "Permanently delete \"${dTarget.name}\"?"
+                )
+            },
             confirmButton = {
                 Button(onClick = {
                     val ok = when {
-                        dTarget.localFile != null -> dTarget.localFile.deleteRecursively()
+                        dTarget.localFile != null -> com.example.modules.RecycleBinStore.moveToBin(context, dTarget.localFile)
                         dTarget.safUri != null -> runCatching {
                             DocumentsContract.deleteDocument(context.contentResolver, dTarget.safUri)
                         }.getOrDefault(false)
                         else -> false
                     }
-                    onToast(if (ok) "Deleted ${dTarget.name}" else "Could not delete item")
+                    onToast(if (ok) (if (isLocal) "Moved ${dTarget.name} to Recycle Bin" else "Deleted ${dTarget.name}") else "Could not delete item")
                     refreshTick++
                     deleteTarget = null
-                }) { Text("Delete") }
+                }) { Text(if (isLocal) "Move to Bin" else "Delete") }
             },
-            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text("Cancel") } },
+            dismissButton = {
+                Row {
+                    if (isLocal) {
+                        TextButton(onClick = {
+                            val ok = dTarget.localFile?.deleteRecursively() == true
+                            onToast(if (ok) "Deleted ${dTarget.name} permanently" else "Could not delete item")
+                            refreshTick++
+                            deleteTarget = null
+                        }) { Text("Delete Forever") }
+                    }
+                    TextButton(onClick = { deleteTarget = null }) { Text("Cancel") }
+                }
+            },
         )
     }
 

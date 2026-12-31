@@ -117,6 +117,8 @@ dependencies {
   // implementation(libs.firebase.appcheck.debug)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  // Open-source Apache-2.0 offline QR/barcode decoder for LT QR Scanner (zero Play Services needed)
+  implementation("com.google.zxing:core:3.5.3")
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)
