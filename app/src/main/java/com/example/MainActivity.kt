@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.browser.LtBrowserApp
 import com.example.builtinapps.CalculatorApp
 import com.example.builtinapps.CalendarApp
 import com.example.builtinapps.ClockApp
@@ -208,6 +209,16 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                     onDragEnd = { x, y -> viewModel.updateWindowPosition(window.id, x, y) },
                 ) {
                     when (window.type) {
+                        WindowType.BROWSER -> LtBrowserApp(
+                            controller = viewModel.browserController,
+                            settings = settings.browserSettings,
+                            bookmarks = settings.browserBookmarks,
+                            history = settings.browserHistory,
+                            downloads = settings.browserDownloads,
+                            savedTabs = settings.savedBrowserTabs,
+                            initialUrl = window.extraUrl,
+                            launcherIsDark = acrylic.isDark,
+                        )
                         WindowType.FILE_EXPLORER -> FileExplorerApp(
                             onOpenImageFile = { path ->
                                 viewModel.openWindow(WindowType.IMAGE_VIEWER, extraImagePath = path)
@@ -247,6 +258,7 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                             notes = settings.notes,
                             onSaveNote = { viewModel.saveNote(it) },
                             onDeleteNote = { viewModel.deleteNote(it) },
+                            onOpenUrlInBrowser = { url -> viewModel.openUrlInBrowser(url) },
                             onToast = { viewModel.showToast(it) },
                         )
                         WindowType.CLOCK -> ClockApp(use24HourClock = settings.use24HourClock)

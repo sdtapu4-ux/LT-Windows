@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
@@ -87,6 +88,7 @@ enum class WindowType(
     val accent: Color,
     val startMaximizedOnCompact: Boolean = true,
 ) {
+    BROWSER("LT Browser", Icons.Rounded.Public, FluentBlueDarkPrimary),
     FILE_EXPLORER("File Explorer", Icons.Rounded.Folder, FluentAmber),
     SETTINGS("Settings", Icons.Rounded.Settings, FluentBlueDarkPrimary),
     CALCULATOR("Calculator", Icons.Rounded.Calculate, FluentTeal, startMaximizedOnCompact = false),
@@ -107,6 +109,7 @@ data class DesktopWindow(
     val offsetYDp: Float = 44f,
     val extraImagePath: String? = null,
     val settingsInitialCategory: String? = null,
+    val extraUrl: String? = null,
 )
 
 @Composable

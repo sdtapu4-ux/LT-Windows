@@ -5,6 +5,7 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.browser.LtBrowserController
 import com.example.datastore.CalendarEventItem
 import com.example.datastore.DesktopShortcut
 import com.example.datastore.IconSizePreset
@@ -68,6 +69,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     val settings: StateFlow<LauncherSettings> = prefsRepository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, LauncherSettings())
+
+    val browserController = LtBrowserController(
+        context = application,
+        prefsRepository = prefsRepository,
+        scope = viewModelScope,
+        currentSettingsProvider = { settings.value.browserSettings },
+        currentBookmarksProvider = { settings.value.browserBookmarks },
+        currentHistoryProvider = { settings.value.browserHistory },
+        currentDownloadsProvider = { settings.value.browserDownloads },
+        onToast = { msg -> showToast(msg) },
+    )
 
     private val _uiState = MutableStateFlow(LauncherUiState())
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
@@ -290,6 +302,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         type: WindowType,
         extraImagePath: String? = null,
         settingsInitialCategory: String? = null,
+        extraUrl: String? = null,
     ) {
         recordRecentAction("builtin:${type.name}")
         _uiState.update { state ->
@@ -303,6 +316,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                             zOrder = newZ,
                             extraImagePath = extraImagePath ?: win.extraImagePath,
                             settingsInitialCategory = settingsInitialCategory ?: win.settingsInitialCategory,
+                            extraUrl = extraUrl ?: win.extraUrl,
                         )
                     } else win
                 }
@@ -327,6 +341,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                     offsetYDp = 42f + cascade,
                     extraImagePath = extraImagePath,
                     settingsInitialCategory = settingsInitialCategory,
+                    extraUrl = extraUrl,
                 )
                 state.copy(
                     windows = state.windows + newWin,
@@ -339,6 +354,10 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 )
             }
         }
+    }
+
+    fun openUrlInBrowser(url: String) {
+        openWindow(WindowType.BROWSER, extraUrl = url)
     }
 
     fun focusOrToggleWindowFromTaskbar(type: WindowType) {
@@ -431,11 +450,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun launchBrowser() {
-        if (!appRepository.launchBrowser()) {
-            showToast("No browser app found")
-        } else {
-            closeAllOverlays()
-        }
+        openWindow(WindowType.BROWSER)
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        browserController.cleanup()
     }
 
     private fun recordRecentAction(key: String) {

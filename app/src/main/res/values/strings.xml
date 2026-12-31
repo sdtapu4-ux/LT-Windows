@@ -5,7 +5,8 @@
     <string name="search_button_desc">Search apps and files</string>
     <string name="task_view_desc">Open Task View</string>
     <string name="file_explorer_title">File Explorer</string>
-    <string name="browser_title">Browser</string>
+    <string name="browser_title">LT Browser</string>
+    <string name="lt_browser_search_hint">Search or enter website URL</string>
     <string name="settings_title">Settings</string>
     <string name="calculator_title">Calculator</string>
     <string name="notepad_title">Notepad</string>

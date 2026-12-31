@@ -112,6 +112,58 @@ fun OriginalStartEmblem(
     }
 }
 
+/**
+ * Custom original LT Browser geometric swirl-globe emblem inspired by Fluent glass design.
+ */
+@Composable
+fun LtBrowserLogo(
+    sizeDp: Dp = 42.dp,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.size(sizeDp)) {
+        val r = size.minDimension / 2f
+        val center = Offset(size.width / 2f, size.height / 2f)
+        // Outer luminous ocean ring
+        drawCircle(
+            brush = Brush.sweepGradient(
+                listOf(
+                    Color(0xFF0078D4),
+                    Color(0xFF28D7B4),
+                    Color(0xFF60CDFF),
+                    Color(0xFF0E53B5),
+                    Color(0xFF0078D4),
+                )
+            ),
+            radius = r,
+            center = center,
+        )
+        // Crisp inner glass crescent ribbon
+        drawArc(
+            brush = Brush.linearGradient(
+                listOf(Color(0xFF9CE8FF), Color(0xFF39F2CE))
+            ),
+            startAngle = -140f,
+            sweepAngle = 215f,
+            useCenter = false,
+            topLeft = Offset(size.width * 0.14f, size.height * 0.14f),
+            size = Size(size.width * 0.72f, size.height * 0.72f),
+            style = androidx.compose.ui.graphics.drawscope.Stroke(
+                width = size.minDimension * 0.16f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            ),
+        )
+        // Center frosted globe core
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFFFFFFFF), Color(0xFF7FD9FF)),
+                center = Offset(center.x - r * 0.12f, center.y - r * 0.12f),
+            ),
+            radius = r * 0.30f,
+            center = center,
+        )
+    }
+}
+
 @Composable
 fun BuiltInAppBadge(
     type: WindowType,
@@ -119,6 +171,10 @@ fun BuiltInAppBadge(
     iconSizeDp: Dp = 24.dp,
     modifier: Modifier = Modifier,
 ) {
+    if (type == WindowType.BROWSER) {
+        LtBrowserLogo(sizeDp = sizeDp, modifier = modifier)
+        return
+    }
     val shape = RoundedCornerShape(sizeDp * 0.26f)
     Box(
         modifier = modifier

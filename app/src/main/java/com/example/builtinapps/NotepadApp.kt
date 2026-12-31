@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.AlertDialog
@@ -50,6 +51,7 @@ fun NotepadApp(
     notes: List<NoteItem>,
     onSaveNote: (NoteItem) -> Unit,
     onDeleteNote: (String) -> Unit,
+    onOpenUrlInBrowser: (String) -> Unit,
     onToast: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -62,6 +64,9 @@ fun NotepadApp(
 
     val wordCount = remember(bodyText) {
         bodyText.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
+    }
+    val detectedUrl = remember(bodyText) {
+        Regex("https?://[^\\s]+").find(bodyText)?.value
     }
 
     Column(modifier = Modifier.fillMaxSize().testTag("notepad_app")) {
@@ -164,17 +169,25 @@ fun NotepadApp(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = "Words: $wordCount  •  Chars: ${bodyText.length}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = "Local UTF-8",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (detectedUrl != null) {
+                TextButton(onClick = { onOpenUrlInBrowser(detectedUrl) }) {
+                    Icon(Icons.Rounded.Public, null, modifier = Modifier.padding(end = 4.dp))
+                    Text("Open link in LT Browser", style = MaterialTheme.typography.labelSmall)
+                }
+            } else {
+                Text(
+                    text = "Local UTF-8",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 

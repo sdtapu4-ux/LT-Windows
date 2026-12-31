@@ -204,6 +204,7 @@ fun TaskbarBar(
                         // Pinned built-in shortcuts
                         val pinnedBarTypes = listOf(
                             WindowType.FILE_EXPLORER,
+                            WindowType.BROWSER,
                             WindowType.SETTINGS,
                         )
                         pinnedBarTypes.forEach { type ->
@@ -216,21 +217,6 @@ fun TaskbarBar(
                             ) {
                                 BuiltInAppBadge(type, sizeDp = 26.dp, iconSizeDp = 16.dp)
                             }
-                        }
-
-                        // Browser shortcut
-                        TaskbarIconButton(
-                            active = false,
-                            isRunning = false,
-                            onClick = onBrowserClick,
-                            testTag = "taskbar_browser",
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Public,
-                                contentDescription = "Open Browser",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(23.dp),
-                            )
                         }
 
                         // Additional running built-in windows
