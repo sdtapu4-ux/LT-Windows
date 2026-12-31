@@ -104,6 +104,18 @@ import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TrackChanges
 import androidx.compose.material.icons.rounded.Window
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Compare
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.GifBox
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.MovieCreation
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.Schema
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Screenshot
+import androidx.compose.material.icons.rounded.VideoCall
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -233,6 +245,19 @@ enum class WindowType(
     DIAGRAM_STUDIO("LT Diagram Studio", Icons.Rounded.AccountTree, FluentTeal, category = "Creative", summary = "Shapes, arrows, grid snap, templates, undo/redo, PNG & JSON"),
     MIND_MAP("LT Mind Map", Icons.Rounded.Hub, FluentCoral, category = "Creative", summary = "Root/child/sibling nodes, collapse, auto-layout, SVG & PNG"),
     LOCAL_SERVER("LT Local Server", Icons.Rounded.Dns, FluentSuccess, category = "Development", summary = "Localhost/opt-in LAN static HTTP server with QR & logs"),
+    // Ultimate Experience 4.0 Modules
+    COMMUNICATION_SUITE("LT Communication", Icons.Rounded.Forum, FluentBlueDarkPrimary, category = "Communication", summary = "IMAPS/SMTPS Mail, Contacts, Calendar Pro, Meetings, QR & Message Center"),
+    PHOTO_STUDIO("LT Photo Studio", Icons.Rounded.PhotoCamera, FluentCoral, category = "Creative Studio", summary = "Non-destructive crop, rotate, adjust, filters, watermark & export"),
+    VIDEO_STUDIO("LT Video Studio", Icons.Rounded.MovieCreation, FluentPurple, category = "Media Tools", summary = "Native MediaExtractor/MediaMuxer MP4 trim, mute & audio extract"),
+    AUDIO_STUDIO("LT Audio Studio", Icons.Rounded.GraphicEq, FluentTeal, category = "Media Tools", summary = "Local player with speed/repeat/shuffle & AAC voice recorder"),
+    GIF_STUDIO("LT GIF Studio", Icons.Rounded.GifBox, FluentAmber, category = "Creative Studio", summary = "Memory-safe animated GIF89a creator with frame reorder & overlay"),
+    SCREENSHOT_STUDIO("LT Screenshot Studio", Icons.Rounded.Screenshot, FluentBlueDarkPrimary, category = "Creative Studio", summary = "Annotate screenshots with pen, highlighter, redact, rotate & folders"),
+    SCREEN_RECORDER("LT Screen Recorder", Icons.Rounded.Videocam, FluentDanger, category = "Media Tools", summary = "User-consented MediaProjection foreground screen recorder"),
+    ARCHIVE_MANAGER("LT Archive Manager", Icons.Rounded.FolderZip, FluentAmber, category = "File Utilities", summary = "Secure ZIP/GZIP manager with Zip Slip blocking & safety cap"),
+    FILE_COMPARATOR("LT File Comparator", Icons.Rounded.Compare, FluentTeal, category = "File Utilities", summary = "Streaming binary/SHA-256 comparison & line-by-line text diff"),
+    EDUCATION_CENTER("LT Education Center", Icons.Rounded.School, FluentSuccess, category = "Education", summary = "SM-2 Flashcards, Quiz Maker, Dictionary, Formulas, Exams & Handwriting"),
+    SMART_AUTOMATION("LT Smart Automation", Icons.Rounded.AutoFixHigh, FluentPurple, category = "Automation", summary = "Safe WorkManager automations with conditions & user approval"),
+    WORKFLOW_BUILDER("LT Workflow Builder", Icons.Rounded.Schema, FluentBlueDarkPrimary, category = "Automation", summary = "Visual no-code node workflow editor with validation & 8 templates"),
 }
 
 data class DesktopWindow(

@@ -348,4 +348,113 @@ class LauncherRoomRepository(private val db: LauncherDatabase) {
     suspend fun logLocalServer(level: String, message: String) =
         db.localServerLogDao().insert(LocalServerLogEntity(level = level, message = message))
     suspend fun clearLocalServerLogs() = db.localServerLogDao().clearAll()
+
+    // ==================== ULTIMATE EXPERIENCE 4.0 ====================
+    val mailAccounts: Flow<List<MailAccountEntity>> = db.mailDao().observeAccounts()
+    val mailMessages: Flow<List<MailMessageEntity>> = db.mailDao().observeMessages()
+    val localContacts: Flow<List<LocalContactEntity>> = db.localContactDao().observeAll()
+    val meetings: Flow<List<MeetingEntity>> = db.meetingDao().observeAll()
+    val mediaProjects: Flow<List<MediaProjectEntity>> = db.mediaProjectDao().observeAll()
+    val screenshotRecords: Flow<List<ScreenshotRecordEntity>> = db.screenshotRecordDao().observeAll()
+    val archiveHistory: Flow<List<ArchiveHistoryEntity>> = db.archiveHistoryDao().observeRecent()
+    val fileComparisons: Flow<List<FileComparisonEntity>> = db.fileComparisonDao().observeRecent()
+    val flashcards: Flow<List<FlashcardEntity>> = db.educationDao().observeFlashcards()
+    val quizzes: Flow<List<QuizRecordEntity>> = db.educationDao().observeQuizzes()
+    val vocabEntries: Flow<List<VocabEntryEntity>> = db.educationDao().observeVocab()
+    val formulas: Flow<List<FormulaEntryEntity>> = db.educationDao().observeFormulas()
+    val studySessions: Flow<List<StudySessionEntity>> = db.educationDao().observeStudySessions()
+    val exams: Flow<List<ExamEntity>> = db.educationDao().observeExams()
+    val automationRules: Flow<List<AutomationRuleEntity>> = db.automationDao().observeRules()
+    val automationLogs: Flow<List<AutomationLogEntity>> = db.automationDao().observeLogs()
+    val workflows: Flow<List<WorkflowEntity>> = db.workflowDao().observeWorkflows()
+    val workflowLogs: Flow<List<WorkflowLogEntity>> = db.workflowDao().observeLogs()
+
+    suspend fun upsertMailAccount(account: MailAccountEntity) = db.mailDao().upsertAccount(account)
+    suspend fun deleteMailAccount(id: String) {
+        db.mailDao().deleteMessagesForAccount(id)
+        db.mailDao().deleteAccount(id)
+    }
+    suspend fun upsertMailMessage(msg: MailMessageEntity) = db.mailDao().upsertMessage(msg)
+    suspend fun upsertMailMessages(msgs: List<MailMessageEntity>) = db.mailDao().upsertMessages(msgs)
+    suspend fun deleteMailMessage(id: String) = db.mailDao().deleteMessage(id)
+
+    suspend fun upsertLocalContact(contact: LocalContactEntity) = db.localContactDao().upsert(contact)
+    suspend fun deleteLocalContact(id: String) = db.localContactDao().deleteById(id)
+
+    suspend fun upsertMeeting(meeting: MeetingEntity) = db.meetingDao().upsert(meeting)
+    suspend fun deleteMeeting(id: String) = db.meetingDao().deleteById(id)
+
+    suspend fun upsertMediaProject(project: MediaProjectEntity) = db.mediaProjectDao().upsert(project)
+    suspend fun deleteMediaProject(id: String) = db.mediaProjectDao().deleteById(id)
+
+    suspend fun upsertScreenshotRecord(record: ScreenshotRecordEntity) = db.screenshotRecordDao().upsert(record)
+    suspend fun deleteScreenshotRecord(id: String) = db.screenshotRecordDao().deleteById(id)
+
+    suspend fun insertArchiveHistory(entry: ArchiveHistoryEntity) = db.archiveHistoryDao().insert(entry)
+    suspend fun clearArchiveHistory() = db.archiveHistoryDao().clearAll()
+
+    suspend fun insertFileComparison(entry: FileComparisonEntity) = db.fileComparisonDao().insert(entry)
+    suspend fun clearFileComparisons() = db.fileComparisonDao().clearAll()
+
+    suspend fun upsertFlashcard(card: FlashcardEntity) = db.educationDao().upsertFlashcard(card)
+    suspend fun deleteFlashcard(id: String) = db.educationDao().deleteFlashcard(id)
+    suspend fun upsertQuiz(quiz: QuizRecordEntity) = db.educationDao().upsertQuiz(quiz)
+    suspend fun deleteQuiz(id: String) = db.educationDao().deleteQuiz(id)
+    suspend fun upsertVocab(entry: VocabEntryEntity) = db.educationDao().upsertVocab(entry)
+    suspend fun deleteVocab(id: String) = db.educationDao().deleteVocab(id)
+    suspend fun upsertFormula(entry: FormulaEntryEntity) = db.educationDao().upsertFormula(entry)
+    suspend fun deleteCustomFormula(id: String) = db.educationDao().deleteCustomFormula(id)
+    suspend fun insertStudySession(session: StudySessionEntity) = db.educationDao().insertStudySession(session)
+    suspend fun clearStudySessions() = db.educationDao().clearStudySessions()
+    suspend fun upsertExam(exam: ExamEntity) = db.educationDao().upsertExam(exam)
+    suspend fun deleteExam(id: String) = db.educationDao().deleteExam(id)
+
+    suspend fun upsertAutomationRule(rule: AutomationRuleEntity) = db.automationDao().upsertRule(rule)
+    suspend fun deleteAutomationRule(id: String) = db.automationDao().deleteRule(id)
+    suspend fun insertAutomationLog(log: AutomationLogEntity) = db.automationDao().insertLog(log)
+    suspend fun clearAutomationLogs() = db.automationDao().clearLogs()
+
+    suspend fun upsertWorkflow(wf: WorkflowEntity) = db.workflowDao().upsertWorkflow(wf)
+    suspend fun deleteWorkflow(id: String) = db.workflowDao().deleteWorkflow(id)
+    suspend fun insertWorkflowLog(log: WorkflowLogEntity) = db.workflowDao().insertLog(log)
+    suspend fun clearWorkflowLogs() = db.workflowDao().clearLogs()
+
+    suspend fun ensureDefaultEducationSeeds() {
+        if (db.educationDao().formulaCount() == 0) {
+            db.educationDao().insertFormulasIgnore(
+                listOf(
+                    FormulaEntryEntity("f_pyth", "Math", "Pythagorean Theorem", "a² + b² = c²", "Right triangle hypotenuse relation.", "length", isBuiltIn = true),
+                    FormulaEntryEntity("f_quad", "Math", "Quadratic Formula", "x = (−b ± √(b² − 4ac)) / 2a", "Roots of ax² + bx + c = 0.", "scalar", isBuiltIn = true),
+                    FormulaEntryEntity("f_circle", "Math", "Area of Circle", "A = πr²", "Area enclosed by radius r.", "m²", isBuiltIn = true),
+                    FormulaEntryEntity("f_newton", "Physics", "Newton's Second Law", "F = m × a", "Net force equals mass times acceleration.", "N (kg·m/s²)", isBuiltIn = true),
+                    FormulaEntryEntity("f_ke", "Physics", "Kinetic Energy", "KE = ½mv²", "Energy of a body in motion.", "J (Joules)", isBuiltIn = true),
+                    FormulaEntryEntity("f_ohm", "Physics", "Ohm's Law", "V = I × R", "Voltage across an ohmic resistor.", "V (Volts)", isBuiltIn = true),
+                    FormulaEntryEntity("f_einstein", "Physics", "Mass-Energy Equivalence", "E = mc²", "Rest energy equivalent to mass m.", "J (Joules)", isBuiltIn = true),
+                    FormulaEntryEntity("f_ideal", "Chemistry", "Ideal Gas Law", "PV = nRT", "Pressure, volume, moles & temperature.", "atm·L", isBuiltIn = true),
+                    FormulaEntryEntity("f_ph", "Chemistry", "pH Definition", "pH = −log₁₀[H⁺]", "Acidity measure from hydrogen ion molarity.", "unitless", isBuiltIn = true),
+                    FormulaEntryEntity("f_molar", "Chemistry", "Molarity", "M = n / V", "Moles of solute per liter of solution.", "mol/L", isBuiltIn = true),
+                    FormulaEntryEntity("f_big_o", "CS", "Binary Search Complexity", "O(log₂ n)", "Halves search space each comparison.", "operations", isBuiltIn = true),
+                    FormulaEntryEntity("f_shannon", "CS", "Shannon Entropy", "H = −∑ pᵢ log₂(pᵢ)", "Average information per symbol.", "bits", isBuiltIn = true),
+                )
+            )
+        }
+        if (db.educationDao().vocabCount() == 0) {
+            db.educationDao().insertVocabIgnore(
+                listOf(
+                    VocabEntryEntity("v_resilient", "Resilient", "adj.", "Able to recover quickly from difficulties.", "Low-memory apps must be resilient to process restarts."),
+                    VocabEntryEntity("v_concise", "Concise", "adj.", "Giving a lot of information clearly in few words.", "Write a concise summary before revising the chapter."),
+                    VocabEntryEntity("v_pragmatic", "Pragmatic", "adj.", "Dealing with things sensibly and realistically.", "A pragmatic design uses built-in Android APIs first."),
+                    VocabEntryEntity("v_ephemeral", "Ephemeral", "adj.", "Lasting for a very short time.", "Cache files are ephemeral and safe to clean up."),
+                    VocabEntryEntity("v_lucid", "Lucid", "adj.", "Expressed clearly and easy to understand.", "Her lucid explanation made calculus approachable."),
+                    VocabEntryEntity("v_diligent", "Diligent", "adj.", "Showing steady and earnest care in work.", "Diligent daily revision builds lasting memory."),
+                )
+            )
+        }
+    }
+
+    suspend fun ensureDefaultWorkflowTemplates(defaultTemplates: List<WorkflowEntity>) {
+        if (db.workflowDao().workflowCount() == 0) {
+            db.workflowDao().insertWorkflowsIgnore(defaultTemplates)
+        }
+    }
 }

@@ -43,6 +43,25 @@ import com.example.database.PlannerTaskEntity
 import com.example.database.PomodoroSessionEntity
 import com.example.database.VaultFileEntity
 import com.example.database.WindowLayoutEntity
+import com.example.database.ArchiveHistoryEntity
+import com.example.database.AutomationLogEntity
+import com.example.database.AutomationRuleEntity
+import com.example.database.ExamEntity
+import com.example.database.FileComparisonEntity
+import com.example.database.FlashcardEntity
+import com.example.database.FormulaEntryEntity
+import com.example.database.LocalContactEntity
+import com.example.database.MailAccountEntity
+import com.example.database.MailMessageEntity
+import com.example.database.MediaProjectEntity
+import com.example.database.MeetingEntity
+import com.example.database.QuizRecordEntity
+import com.example.database.ScreenshotRecordEntity
+import com.example.database.StudySessionEntity
+import com.example.database.VocabEntryEntity
+import com.example.database.WorkflowEntity
+import com.example.database.WorkflowLogEntity
+import com.example.workflow.WorkflowEngine
 import com.example.pomodoro.PomodoroTimerState
 import com.example.pomodoro.playPomodoroChime
 import kotlinx.coroutines.flow.Flow
@@ -179,6 +198,44 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val localServerLogs: StateFlow<List<LocalServerLogEntity>> = roomRepository.localServerLogs
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    // Ultimate Experience 4.0 StateFlows
+    val mailAccounts: StateFlow<List<MailAccountEntity>> = roomRepository.mailAccounts
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val mailMessages: StateFlow<List<MailMessageEntity>> = roomRepository.mailMessages
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val localContacts: StateFlow<List<LocalContactEntity>> = roomRepository.localContacts
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val meetings: StateFlow<List<MeetingEntity>> = roomRepository.meetings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val mediaProjects: StateFlow<List<MediaProjectEntity>> = roomRepository.mediaProjects
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val screenshotRecords: StateFlow<List<ScreenshotRecordEntity>> = roomRepository.screenshotRecords
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val archiveHistory: StateFlow<List<ArchiveHistoryEntity>> = roomRepository.archiveHistory
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val fileComparisons: StateFlow<List<FileComparisonEntity>> = roomRepository.fileComparisons
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val flashcards: StateFlow<List<FlashcardEntity>> = roomRepository.flashcards
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val quizzes: StateFlow<List<QuizRecordEntity>> = roomRepository.quizzes
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val vocabEntries: StateFlow<List<VocabEntryEntity>> = roomRepository.vocabEntries
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val formulas: StateFlow<List<FormulaEntryEntity>> = roomRepository.formulas
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val studySessions: StateFlow<List<StudySessionEntity>> = roomRepository.studySessions
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val exams: StateFlow<List<ExamEntity>> = roomRepository.exams
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val automationRules: StateFlow<List<AutomationRuleEntity>> = roomRepository.automationRules
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val automationLogs: StateFlow<List<AutomationLogEntity>> = roomRepository.automationLogs
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val workflows: StateFlow<List<WorkflowEntity>> = roomRepository.workflows
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val workflowLogs: StateFlow<List<WorkflowLogEntity>> = roomRepository.workflowLogs
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private var pomodoroJob: Job? = null
 
     val browserController = LtBrowserController(
@@ -205,6 +262,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             roomRepository.ensureDefaultProfiles()
             roomRepository.ensureDefaultWorkspaces()
+            roomRepository.ensureDefaultEducationSeeds()
+            roomRepository.ensureDefaultWorkflowTemplates(WorkflowEngine.defaultTemplates())
             val initial = prefsRepository.settingsFlow.first()
             if (initial.lockOverlayEnabled) {
                 _uiState.update { it.copy(isLockOverlayVisible = true) }
@@ -1582,4 +1641,79 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
     fun logLocalServer(level: String, message: String) = viewModelScope.launch { roomRepository.logLocalServer(level, message) }
     fun clearLocalServerLogs() = viewModelScope.launch { roomRepository.clearLocalServerLogs() }
+
+    // ==================== ULTIMATE EXPERIENCE 4.0 ACTIONS ====================
+    fun upsertMailAccount(account: MailAccountEntity) = viewModelScope.launch { roomRepository.upsertMailAccount(account) }
+    fun deleteMailAccount(id: String) = viewModelScope.launch { roomRepository.deleteMailAccount(id) }
+    fun upsertMailMessage(msg: MailMessageEntity) = viewModelScope.launch { roomRepository.upsertMailMessage(msg) }
+    fun upsertMailMessages(msgs: List<MailMessageEntity>) = viewModelScope.launch { roomRepository.upsertMailMessages(msgs) }
+    fun deleteMailMessage(id: String) = viewModelScope.launch { roomRepository.deleteMailMessage(id) }
+
+    fun upsertLocalContact(contact: LocalContactEntity) = viewModelScope.launch { roomRepository.upsertLocalContact(contact) }
+    fun deleteLocalContact(id: String) = viewModelScope.launch { roomRepository.deleteLocalContact(id) }
+
+    fun upsertMeeting(meeting: MeetingEntity) = viewModelScope.launch { roomRepository.upsertMeeting(meeting) }
+    fun deleteMeeting(id: String) = viewModelScope.launch { roomRepository.deleteMeeting(id) }
+
+    fun upsertMediaProject(project: MediaProjectEntity) = viewModelScope.launch { roomRepository.upsertMediaProject(project) }
+    fun deleteMediaProject(id: String) = viewModelScope.launch { roomRepository.deleteMediaProject(id) }
+
+    fun upsertScreenshotRecord(record: ScreenshotRecordEntity) = viewModelScope.launch { roomRepository.upsertScreenshotRecord(record) }
+    fun deleteScreenshotRecord(id: String) = viewModelScope.launch { roomRepository.deleteScreenshotRecord(id) }
+
+    fun insertArchiveHistory(entry: ArchiveHistoryEntity) = viewModelScope.launch { roomRepository.insertArchiveHistory(entry) }
+    fun clearArchiveHistory() = viewModelScope.launch { roomRepository.clearArchiveHistory() }
+
+    fun insertFileComparison(entry: FileComparisonEntity) = viewModelScope.launch { roomRepository.insertFileComparison(entry) }
+    fun clearFileComparisons() = viewModelScope.launch { roomRepository.clearFileComparisons() }
+
+    fun upsertFlashcard(card: FlashcardEntity) = viewModelScope.launch { roomRepository.upsertFlashcard(card) }
+    fun deleteFlashcard(id: String) = viewModelScope.launch { roomRepository.deleteFlashcard(id) }
+    fun upsertQuiz(quiz: QuizRecordEntity) = viewModelScope.launch { roomRepository.upsertQuiz(quiz) }
+    fun deleteQuiz(id: String) = viewModelScope.launch { roomRepository.deleteQuiz(id) }
+    fun upsertVocab(entry: VocabEntryEntity) = viewModelScope.launch { roomRepository.upsertVocab(entry) }
+    fun deleteVocab(id: String) = viewModelScope.launch { roomRepository.deleteVocab(id) }
+    fun upsertFormula(entry: FormulaEntryEntity) = viewModelScope.launch { roomRepository.upsertFormula(entry) }
+    fun deleteCustomFormula(id: String) = viewModelScope.launch { roomRepository.deleteCustomFormula(id) }
+    fun insertStudySession(session: StudySessionEntity) = viewModelScope.launch { roomRepository.insertStudySession(session) }
+    fun upsertExam(exam: ExamEntity) = viewModelScope.launch { roomRepository.upsertExam(exam) }
+    fun deleteExam(id: String) = viewModelScope.launch { roomRepository.deleteExam(id) }
+
+    fun upsertAutomationRule(rule: AutomationRuleEntity) = viewModelScope.launch { roomRepository.upsertAutomationRule(rule) }
+    fun deleteAutomationRule(id: String) = viewModelScope.launch { roomRepository.deleteAutomationRule(id) }
+    fun insertAutomationLog(log: AutomationLogEntity) = viewModelScope.launch { roomRepository.insertAutomationLog(log) }
+    fun clearAutomationLogs() = viewModelScope.launch { roomRepository.clearAutomationLogs() }
+
+    fun upsertWorkflow(wf: WorkflowEntity) = viewModelScope.launch { roomRepository.upsertWorkflow(wf) }
+    fun deleteWorkflow(id: String) = viewModelScope.launch { roomRepository.deleteWorkflow(id) }
+    fun insertWorkflowLog(log: WorkflowLogEntity) = viewModelScope.launch { roomRepository.insertWorkflowLog(log) }
+    fun clearWorkflowLogs() = viewModelScope.launch { roomRepository.clearWorkflowLogs() }
+
+    /** Executes only predefined safe internal launcher actions for Smart Automation & Workflow Builder. */
+    fun executeSafeLauncherAction(actionType: String, actionValue: String) {
+        when (actionType.uppercase()) {
+            "OPEN_MODULE" -> {
+                val wt = runCatching { WindowType.valueOf(actionValue.trim().uppercase()) }.getOrNull()
+                if (wt != null) openWindow(wt) else showToast("Unknown module: $actionValue")
+            }
+            "SET_THEME" -> {
+                val mode = if (actionValue.trim().equals("LIGHT", true)) ThemeMode.LIGHT else ThemeMode.DARK
+                setThemeMode(mode)
+                showToast("Theme set to ${mode.name}")
+            }
+            "START_TIMER" -> {
+                openWindow(WindowType.POMODORO)
+                startPomodoro()
+            }
+            "SHOW_NOTIFICATION" -> {
+                addNotification("LT Automation", actionValue.ifBlank { "Scheduled action triggered" })
+                showToast(actionValue.ifBlank { "Notification added" })
+            }
+            "CREATE_REMINDER" -> {
+                val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                addCalendarEvent(today, actionValue.ifBlank { "LT Reminder" })
+            }
+            else -> showToast(actionValue.ifBlank { "Action executed" })
+        }
+    }
 }

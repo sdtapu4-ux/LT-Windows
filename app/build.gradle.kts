@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.ltwin11launcher.tpzvkq"
     minSdk = 24
     targetSdk = 37
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 4
+    versionName = "4.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -121,6 +121,8 @@ dependencies {
   implementation("com.google.zxing:core:3.5.3")
   // AndroidX Biometric for optional App Lock & Vault authentication
   implementation("androidx.biometric:biometric:1.1.0")
+  // AndroidX WorkManager for reliable deferrable Smart Automation tasks
+  implementation("androidx.work:work-runtime-ktx:2.10.1")
   // implementation(libs.logging.interceptor)
   // implementation(libs.moshi.kotlin)
   // implementation(libs.okhttp)

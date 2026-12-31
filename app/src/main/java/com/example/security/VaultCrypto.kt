@@ -63,6 +63,23 @@ object VaultCrypto {
         return cipher.doFinal(encFile.readBytes())
     }
 
+    /** Returns Pair(cipherBase64, ivBase64) using AndroidKeyStore AES-256-GCM. */
+    fun encryptString(plainText: String): Pair<String, String> {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(plainText.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(encrypted, Base64.NO_WRAP) to
+            Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+    }
+
+    fun decryptString(cipherBase64: String, ivBase64: String): String {
+        val iv = Base64.decode(ivBase64, Base64.NO_WRAP)
+        val data = Base64.decode(cipherBase64, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+        return String(cipher.doFinal(data), Charsets.UTF_8)
+    }
+
     fun sha256Hex(bytes: ByteArray): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         return digest.joinToString("") { "%02x".format(it) }

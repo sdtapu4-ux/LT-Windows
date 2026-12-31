@@ -72,7 +72,11 @@ fun AppDrawerContent(
     var showHidden by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf("All") }
     val categories = remember {
-        listOf("All", "Security", "Storage", "Productivity", "Desktop", "Accessibility", "Creative", "Development", "Intelligence", "Gaming", "System", "Workspace", "Media", "Tools", "Personalization")
+        listOf(
+            "All", "Communication", "Creative Studio", "Media Tools", "File Utilities", "Education", "Automation",
+            "Security", "Storage", "Productivity", "Desktop", "Accessibility", "Creative", "Development",
+            "Intelligence", "Gaming", "System", "Workspace", "Media", "Tools", "Personalization",
+        )
     }
 
     val filteredEntries = remember(searchQuery, installedApps, hiddenPackages, showHidden, selectedCategory) {

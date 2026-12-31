@@ -58,6 +58,18 @@ import com.example.pomodoro.PomodoroApp
 import com.example.security.SecurityPrivacyCenterApp
 import com.example.widgetsstudio.WidgetsStudioApp
 import com.example.windowmanagerpro.WindowManagerProApp
+import com.example.archivemanager.ArchiveManagerApp
+import com.example.audiostudio.AudioStudioApp
+import com.example.automation.SmartAutomationApp
+import com.example.communication.CommunicationSuiteApp
+import com.example.education.EducationCenterApp
+import com.example.filecomparator.FileComparatorApp
+import com.example.gifstudio.GifStudioApp
+import com.example.photostudio.PhotoStudioApp
+import com.example.screenrecorder.ScreenRecorderApp
+import com.example.screenshotstudio.ScreenshotStudioApp
+import com.example.videostudio.VideoStudioApp
+import com.example.workflow.WorkflowBuilderApp
 import com.example.appsuggestions.SmartSuggestionsApp
 import com.example.browser.LtBrowserApp
 import com.example.builtinapps.CalculatorApp
@@ -284,6 +296,24 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
     val diagramProjects by viewModel.diagramProjects.collectAsStateWithLifecycle()
     val mindMapProjects by viewModel.mindMapProjects.collectAsStateWithLifecycle()
     val localServerLogs by viewModel.localServerLogs.collectAsStateWithLifecycle()
+    val mailAccounts by viewModel.mailAccounts.collectAsStateWithLifecycle()
+    val mailMessages by viewModel.mailMessages.collectAsStateWithLifecycle()
+    val localContacts by viewModel.localContacts.collectAsStateWithLifecycle()
+    val meetings by viewModel.meetings.collectAsStateWithLifecycle()
+    val mediaProjects by viewModel.mediaProjects.collectAsStateWithLifecycle()
+    val screenshotRecords by viewModel.screenshotRecords.collectAsStateWithLifecycle()
+    val archiveHistory by viewModel.archiveHistory.collectAsStateWithLifecycle()
+    val fileComparisons by viewModel.fileComparisons.collectAsStateWithLifecycle()
+    val flashcards by viewModel.flashcards.collectAsStateWithLifecycle()
+    val quizzes by viewModel.quizzes.collectAsStateWithLifecycle()
+    val vocabEntries by viewModel.vocabEntries.collectAsStateWithLifecycle()
+    val formulas by viewModel.formulas.collectAsStateWithLifecycle()
+    val studySessions by viewModel.studySessions.collectAsStateWithLifecycle()
+    val exams by viewModel.exams.collectAsStateWithLifecycle()
+    val automationRules by viewModel.automationRules.collectAsStateWithLifecycle()
+    val automationLogs by viewModel.automationLogs.collectAsStateWithLifecycle()
+    val workflows by viewModel.workflows.collectAsStateWithLifecycle()
+    val workflowLogs by viewModel.workflowLogs.collectAsStateWithLifecycle()
     val activeWorkspaceName = remember(workspaces, settings.activeWorkspaceId) {
         workspaces.firstOrNull { it.id == settings.activeWorkspaceId }?.name ?: "Personal"
     }
@@ -927,6 +957,109 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                                 onLog = { lvl, msg -> viewModel.logLocalServer(lvl, msg) },
                                 onClearLogs = { viewModel.clearLocalServerLogs() },
                                 onOpenUrlInBrowser = { viewModel.openUrlInBrowser(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            // Ultimate Experience 4.0 Modules
+                            WindowType.COMMUNICATION_SUITE -> CommunicationSuiteApp(
+                                mailAccounts = mailAccounts,
+                                mailMessages = mailMessages,
+                                localContacts = localContacts,
+                                calendarEvents = settings.calendarEvents,
+                                meetings = meetings,
+                                onUpsertMailAccount = { viewModel.upsertMailAccount(it) },
+                                onDeleteMailAccount = { viewModel.deleteMailAccount(it) },
+                                onUpsertMailMessage = { viewModel.upsertMailMessage(it) },
+                                onUpsertMailMessages = { viewModel.upsertMailMessages(it) },
+                                onDeleteMailMessage = { viewModel.deleteMailMessage(it) },
+                                onUpsertContact = { viewModel.upsertLocalContact(it) },
+                                onDeleteContact = { viewModel.deleteLocalContact(it) },
+                                onAddCalendarEvent = { d, t -> viewModel.addCalendarEvent(d, t) },
+                                onDeleteCalendarEvent = { viewModel.deleteCalendarEvent(it) },
+                                onUpsertMeeting = { viewModel.upsertMeeting(it) },
+                                onDeleteMeeting = { viewModel.deleteMeeting(it) },
+                                onOpenQrScanner = { viewModel.openWindow(WindowType.QR_SCANNER) },
+                                onOpenUrlInBrowser = { viewModel.openUrlInBrowser(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.PHOTO_STUDIO -> PhotoStudioApp(
+                                onSaveProject = { viewModel.upsertMediaProject(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.VIDEO_STUDIO -> VideoStudioApp(
+                                projects = mediaProjects,
+                                onSaveProject = { viewModel.upsertMediaProject(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.AUDIO_STUDIO -> AudioStudioApp(
+                                onSaveProject = { viewModel.upsertMediaProject(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.GIF_STUDIO -> GifStudioApp(
+                                onSaveProject = { viewModel.upsertMediaProject(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.SCREENSHOT_STUDIO -> ScreenshotStudioApp(
+                                records = screenshotRecords,
+                                onUpsertRecord = { viewModel.upsertScreenshotRecord(it) },
+                                onDeleteRecord = { viewModel.deleteScreenshotRecord(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.SCREEN_RECORDER -> ScreenRecorderApp(
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.ARCHIVE_MANAGER -> ArchiveManagerApp(
+                                history = archiveHistory,
+                                onInsertHistory = { viewModel.insertArchiveHistory(it) },
+                                onClearHistory = { viewModel.clearArchiveHistory() },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.FILE_COMPARATOR -> FileComparatorApp(
+                                history = fileComparisons,
+                                onInsertComparison = { viewModel.insertFileComparison(it) },
+                                onClearHistory = { viewModel.clearFileComparisons() },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.EDUCATION_CENTER -> EducationCenterApp(
+                                flashcards = flashcards,
+                                quizzes = quizzes,
+                                vocab = vocabEntries,
+                                formulas = formulas,
+                                studySessions = studySessions,
+                                exams = exams,
+                                onUpsertFlashcard = { viewModel.upsertFlashcard(it) },
+                                onDeleteFlashcard = { viewModel.deleteFlashcard(it) },
+                                onUpsertQuiz = { viewModel.upsertQuiz(it) },
+                                onDeleteQuiz = { viewModel.deleteQuiz(it) },
+                                onUpsertVocab = { viewModel.upsertVocab(it) },
+                                onDeleteVocab = { viewModel.deleteVocab(it) },
+                                onUpsertFormula = { viewModel.upsertFormula(it) },
+                                onDeleteCustomFormula = { viewModel.deleteCustomFormula(it) },
+                                onInsertStudySession = { viewModel.insertStudySession(it) },
+                                onUpsertExam = { viewModel.upsertExam(it) },
+                                onDeleteExam = { viewModel.deleteExam(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.SMART_AUTOMATION -> SmartAutomationApp(
+                                rules = automationRules,
+                                logs = automationLogs,
+                                batteryPercent = uiState.systemStatus.batteryPercent,
+                                isCharging = uiState.systemStatus.isCharging,
+                                isConnected = uiState.systemStatus.isWifiConnected,
+                                onUpsertRule = { viewModel.upsertAutomationRule(it) },
+                                onDeleteRule = { viewModel.deleteAutomationRule(it) },
+                                onInsertLog = { viewModel.insertAutomationLog(it) },
+                                onClearLogs = { viewModel.clearAutomationLogs() },
+                                onExecuteSafeAction = { type, value -> viewModel.executeSafeLauncherAction(type, value) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.WORKFLOW_BUILDER -> WorkflowBuilderApp(
+                                workflows = workflows,
+                                logs = workflowLogs,
+                                onUpsertWorkflow = { viewModel.upsertWorkflow(it) },
+                                onDeleteWorkflow = { viewModel.deleteWorkflow(it) },
+                                onInsertLog = { viewModel.insertWorkflowLog(it) },
+                                onClearLogs = { viewModel.clearWorkflowLogs() },
+                                onExecuteAction = { type, value -> viewModel.executeSafeLauncherAction(type, value) },
                                 onToast = { viewModel.showToast(it) },
                             )
                         }
