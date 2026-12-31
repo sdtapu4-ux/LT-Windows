@@ -15,6 +15,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,9 +37,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.activitycenter.ActivityCenterApp
+import com.example.appsuggestions.SmartSuggestionsApp
 import com.example.browser.LtBrowserApp
 import com.example.builtinapps.CalculatorApp
 import com.example.builtinapps.CalendarApp
@@ -46,9 +50,14 @@ import com.example.builtinapps.ClockApp
 import com.example.builtinapps.ImageViewerApp
 import com.example.builtinapps.NotepadApp
 import com.example.builtinapps.SystemInfoApp
+import com.example.codeeditor.CodeEditorApp
+import com.example.customoverlay.LauncherLockOverlay
+import com.example.customoverlay.LockOverlaySettingsApp
 import com.example.datastore.ThemeMode
 import com.example.desktop.DesktopScreen
+import com.example.desktopprofiles.DesktopProfilesApp
 import com.example.fileexplorer.FileExplorerApp
+import com.example.focusmode.FocusModeApp
 import com.example.launcher.LauncherViewModel
 import com.example.modules.AppStoreApp
 import com.example.modules.BackupRestoreApp
@@ -65,11 +74,20 @@ import com.example.modules.ThemeStudioApp
 import com.example.modules.VoiceRecorderApp
 import com.example.modules.WidgetsBoardApp
 import com.example.modules.ZipManagerApp
+import com.example.multidisplay.MultiDisplayApp
+import com.example.nearbyshare.NearbyShareApp
 import com.example.notificationcenter.NotificationCenterOverlay
 import com.example.quicksettings.QuickSettingsOverlay
+import com.example.scanner.ScannerApp
 import com.example.settings.SettingsApp
+import com.example.slideshow.SlideshowApp
+import com.example.slideshow.listSlideshowImageUris
+import com.example.smartsearch.SmartSearchApp
 import com.example.startmenu.StartMenuOverlay
+import com.example.stickynotes.StickyNotesApp
 import com.example.taskbar.TaskbarBar
+import com.example.terminal.TerminalApp
+import com.example.transparency.WindowTransparencyApp
 import com.example.ui.theme.LocalAcrylicColors
 import com.example.ui.theme.MyApplicationTheme
 import com.example.wallpaper.DesktopWallpaperLayer
@@ -77,7 +95,10 @@ import com.example.windowmanager.DesktopWindowFrame
 import com.example.windowmanager.SnapLayout
 import com.example.windowmanager.TaskViewOverlay
 import com.example.windowmanager.WindowType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
 
 class MainActivity : ComponentActivity() {
 
@@ -116,8 +137,27 @@ class MainActivity : ComponentActivity() {
             val ctrl = event.isCtrlPressed
             val alt = event.isAltPressed
             val shift = event.isShiftPressed
+            val meta = event.isMetaPressed
+            val ui = viewModel.uiState.value
+            val focusedId = ui.focusedWindowId
+
+            if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && !ctrl && !alt) {
+                val hasOverlay = ui.isStartMenuOpen || ui.isTaskViewOpen || ui.isQuickSettingsOpen || ui.isNotificationCenterOpen || ui.openFolderId != null
+                if (hasOverlay) {
+                    viewModel.closeAllOverlays()
+                    return true
+                } else if (focusedId != null) {
+                    viewModel.minimizeWindow(focusedId)
+                    return true
+                }
+            }
+            if (meta && event.keyCode == KeyEvent.KEYCODE_D) {
+                viewModel.minimizeAllWindows(); return true
+            }
+            if (alt && event.keyCode == KeyEvent.KEYCODE_TAB) {
+                viewModel.toggleTaskView(); return true
+            }
             if (ctrl) {
-                val focusedId = viewModel.uiState.value.focusedWindowId
                 when {
                     alt && event.keyCode in KeyEvent.KEYCODE_1..KeyEvent.KEYCODE_4 -> {
                         viewModel.switchVirtualDesktop(event.keyCode - KeyEvent.KEYCODE_1)
@@ -125,6 +165,18 @@ class MainActivity : ComponentActivity() {
                     }
                     shift && event.keyCode == KeyEvent.KEYCODE_ESCAPE -> {
                         viewModel.openWindow(WindowType.TASK_MANAGER); return true
+                    }
+                    shift && event.keyCode == KeyEvent.KEYCODE_N -> {
+                        viewModel.openWindow(WindowType.FILE_EXPLORER); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_N -> {
+                        viewModel.createQuickStickyNote(); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_F -> {
+                        viewModel.openWindow(WindowType.SMART_SEARCH); return true
+                    }
+                    event.keyCode == KeyEvent.KEYCODE_L -> {
+                        viewModel.openWindow(WindowType.BROWSER); return true
                     }
                     event.keyCode == KeyEvent.KEYCODE_SPACE -> {
                         viewModel.toggleStartMenu(); return true
@@ -171,6 +223,12 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
     val context = LocalContext.current
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val stickyNotes by viewModel.stickyNotes.collectAsStateWithLifecycle()
+    val desktopProfiles by viewModel.desktopProfiles.collectAsStateWithLifecycle()
+    val appUsage by viewModel.appUsage.collectAsStateWithLifecycle()
+    val activityLogs by viewModel.activityLogs.collectAsStateWithLifecycle()
+    val focusSessions by viewModel.focusSessions.collectAsStateWithLifecycle()
+    val nearbyTransfers by viewModel.nearbyTransfers.collectAsStateWithLifecycle()
     val acrylic = LocalAcrylicColors.current
 
     // Lightweight system broadcast listeners for battery & newly installed/removed apps
@@ -205,6 +263,23 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
         if (uiState.statusToast != null) {
             delay(2600L)
             viewModel.consumeToast()
+        }
+    }
+
+    // Lifecycle-aware Desktop Wallpaper Slideshow ticker
+    LaunchedEffect(settings.slideshowEnabled, settings.slideshowFolderUri, settings.slideshowIntervalMinutes, settings.slideshowRandomOrder) {
+        if (!settings.slideshowEnabled || settings.slideshowFolderUri.isNullOrBlank()) return@LaunchedEffect
+        val uris = withContext(Dispatchers.IO) { listSlideshowImageUris(context, settings.slideshowFolderUri) }
+        if (uris.isEmpty()) return@LaunchedEffect
+        while (true) {
+            delay(settings.slideshowIntervalMinutes.coerceAtLeast(1) * 60_000L)
+            val nextIdx = if (settings.slideshowRandomOrder && uris.size > 1) {
+                Random.nextInt(uris.size)
+            } else {
+                (settings.slideshowCurrentIndex + 1) % uris.size
+            }
+            viewModel.setSlideshowCurrentIndex(nextIdx)
+            viewModel.applyCustomWallpaperUri(uris[nextIdx])
         }
     }
 
@@ -265,7 +340,20 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                 onOpenDefaultHomeSettings = { viewModel.appRepository.openDefaultHomeSettings() },
                 onOpenAppDrawer = { viewModel.toggleStartMenu(openToAllApps = true) },
                 onDismissWelcomeBanner = { viewModel.dismissWelcomeBanner() },
+                pinnedStickyNotes = stickyNotes.filter { it.isPinnedToDesktop },
+                hidePrivateNotes = settings.hidePrivateNotesOnDesktop,
+                focusHideWidgets = uiState.focusTimer.isActive && settings.focusHideWidgets,
+                onMoveStickyNote = { id, x, y -> viewModel.moveStickyNote(id, x, y) },
+                onUnpinStickyNote = { id -> viewModel.setStickyNotePinned(id, false) },
+                onNewStickyNote = { viewModel.createQuickStickyNote() },
+                onSetDesktopSortMode = { viewModel.setDesktopSortMode(it) },
+                onSetDesktopViewMode = { viewModel.setDesktopViewMode(it) },
             )
+
+            // Subtle ambient tint when Focus Mode session is active
+            if (uiState.focusTimer.isActive) {
+                Box(modifier = Modifier.fillMaxSize().background(Color(0x180F172A)))
+            }
 
             // 3. Open Built-In Application Windows for Active Virtual Desktop
             uiState.windows
@@ -276,6 +364,9 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                         window = window,
                         isFocused = window.id == uiState.focusedWindowId,
                         animationsEnabled = settings.animationsEnabled,
+                        windowOpacity = settings.windowOpacity,
+                        windowCornerRadiusDp = settings.windowCornerRadiusDp,
+                        windowShadowEnabled = settings.windowShadowEnabled,
                         onFocus = { viewModel.focusWindow(window.id) },
                         onMinimize = { viewModel.minimizeWindow(window.id) },
                         onToggleMaximize = { viewModel.toggleMaximizeWindow(window.id) },
@@ -443,6 +534,118 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                                     },
                                 )
                             }
+                            WindowType.CODE_EDITOR -> CodeEditorApp(
+                                onToast = { viewModel.showToast(it) },
+                                onLogActivity = { title, detail -> viewModel.logActivity("Files", title, detail) },
+                            )
+                            WindowType.TERMINAL -> TerminalApp(
+                                systemStatus = uiState.systemStatus,
+                                readHardware = { viewModel.systemStatusHelper.readHardwareSummary() },
+                                installedAppsCount = uiState.installedApps.size,
+                                onOpenWindow = { viewModel.openWindow(it) },
+                                onCloseSelf = { viewModel.closeWindow(window.id) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.SCANNER -> ScannerApp(
+                                onToast = { viewModel.showToast(it) },
+                                onLogActivity = { title, detail -> viewModel.logActivity("Files", title, detail) },
+                            )
+                            WindowType.STICKY_NOTES -> StickyNotesApp(
+                                notes = stickyNotes,
+                                onUpsert = { viewModel.upsertStickyNote(it) },
+                                onDelete = { viewModel.deleteStickyNote(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.SMART_SEARCH -> SmartSearchApp(
+                                settings = settings,
+                                installedApps = uiState.installedApps,
+                                stickyNotes = stickyNotes,
+                                activityLogs = activityLogs,
+                                onSaveRecentSearch = { viewModel.saveRecentSearch(it) },
+                                onSetIndexedFolderUri = { viewModel.setIndexedFolderUri(it) },
+                                onLaunchKey = { viewModel.launchKey(it) },
+                                onOpenWindow = { wt, cat -> viewModel.openWindow(wt, settingsInitialCategory = cat) },
+                                onOpenUrlInBrowser = { viewModel.openUrlInBrowser(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.DESKTOP_PROFILES -> DesktopProfilesApp(
+                                profiles = desktopProfiles,
+                                activeProfileId = settings.activeProfileId,
+                                onApplyProfile = { viewModel.applyDesktopProfile(it) },
+                                onSaveCurrentAsProfile = { name, desc -> viewModel.saveCurrentAsProfile(name, desc) },
+                                onRenameProfile = { p, newName -> viewModel.renameProfile(p, newName) },
+                                onDeleteCustomProfile = { viewModel.deleteCustomProfile(it) },
+                            )
+                            WindowType.NEARBY_SHARE -> NearbyShareApp(
+                                transfers = nearbyTransfers,
+                                onLogTransfer = { dir, file, peer, size, status ->
+                                    viewModel.logNearbyTransfer(dir, file, peer, size, status)
+                                },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.LOCK_OVERLAY -> LockOverlaySettingsApp(
+                                settings = settings,
+                                onSetEnabled = { viewModel.setLockOverlayEnabled(it) },
+                                onSetGreeting = { viewModel.setLockGreeting(it) },
+                                onSetHidePrivateNotes = { viewModel.setHidePrivateNotesOnDesktop(it) },
+                                onSetPin = { viewModel.setLockPin(it) },
+                                onLockNow = { viewModel.showLockOverlay() },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.APP_SUGGESTIONS -> SmartSuggestionsApp(
+                                usageList = if (uiState.focusTimer.isActive && settings.focusHideSuggestions) emptyList() else appUsage,
+                                trackingEnabled = settings.usageTrackingEnabled,
+                                onSetTrackingEnabled = { viewModel.setUsageTrackingEnabled(it) },
+                                onLaunchKey = { viewModel.launchKey(it) },
+                                onTogglePin = { key, pinned -> viewModel.setSuggestionPinned(key, pinned) },
+                                onToggleHide = { key, hidden -> viewModel.setSuggestionHidden(key, hidden) },
+                                onClearAll = { viewModel.clearAppUsage() },
+                            )
+                            WindowType.MULTI_DISPLAY -> MultiDisplayApp(
+                                activeProfileName = desktopProfiles.firstOrNull { it.id == settings.activeProfileId }?.name ?: "Personal Mode",
+                                statusSummary = "Battery ${uiState.systemStatus.batteryPercent}% • ${uiState.windows.size} window(s) open",
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.FOCUS_MODE -> FocusModeApp(
+                                timerState = uiState.focusTimer,
+                                hideWidgets = settings.focusHideWidgets,
+                                hideSuggestions = settings.focusHideSuggestions,
+                                sessions = focusSessions,
+                                onStart = { viewModel.startFocusSession(it) },
+                                onPause = { viewModel.pauseFocusSession() },
+                                onResume = { viewModel.resumeFocusSession() },
+                                onStop = { viewModel.stopFocusSession() },
+                                onSetPreferences = { hw, hs -> viewModel.setFocusPreferences(hw, hs) },
+                                onClearSessions = { viewModel.clearFocusSessions() },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.WINDOW_APPEARANCE -> WindowTransparencyApp(
+                                opacity = settings.windowOpacity,
+                                cornerRadiusDp = settings.windowCornerRadiusDp,
+                                shadowEnabled = settings.windowShadowEnabled,
+                                animationsEnabled = settings.animationsEnabled,
+                                onUpdateAppearance = { op, rad, sh -> viewModel.setWindowAppearance(op, rad, sh) },
+                                onSetAnimationsEnabled = { viewModel.setAnimationsEnabled(it) },
+                            )
+                            WindowType.WALLPAPER_SLIDESHOW -> SlideshowApp(
+                                folderUri = settings.slideshowFolderUri,
+                                enabled = settings.slideshowEnabled,
+                                intervalMinutes = settings.slideshowIntervalMinutes,
+                                randomOrder = settings.slideshowRandomOrder,
+                                currentIndex = settings.slideshowCurrentIndex,
+                                scaleMode = settings.wallpaperScaleMode,
+                                onSetFolderUri = { viewModel.setSlideshowFolderUri(it) },
+                                onSetConfig = { en, iv, rnd -> viewModel.setSlideshowConfig(en, iv, rnd) },
+                                onSetScaleMode = { viewModel.setWallpaperScaleMode(it) },
+                                onApplyImageUri = { viewModel.applyCustomWallpaperUri(it) },
+                                onSetCurrentIndex = { viewModel.setSlideshowCurrentIndex(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.ACTIVITY_CENTER -> ActivityCenterApp(
+                                logs = activityLogs,
+                                onDeleteItem = { viewModel.deleteActivity(it) },
+                                onClearAll = { viewModel.clearActivities() },
+                            )
                         }
                     }
                 }
@@ -563,5 +766,20 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
             onClockClick = { viewModel.toggleNotificationCenter() },
             modifier = Modifier.align(Alignment.BottomCenter),
         )
+
+        // 10. Optional App-Level Custom Lock / Welcome Overlay
+        if (uiState.isLockOverlayVisible) {
+            LauncherLockOverlay(
+                settings = settings,
+                profiles = desktopProfiles,
+                verifyPin = { candidate -> viewModel.verifyLockPin(candidate) },
+                onSelectProfile = { profile -> viewModel.applyDesktopProfile(profile) },
+                onUnlock = { viewModel.dismissLockOverlay() },
+                onUnlockAndOpen = { type ->
+                    viewModel.dismissLockOverlay()
+                    viewModel.openWindow(type)
+                },
+            )
+        }
     }
 }

@@ -41,15 +41,23 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderZip
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Monitor
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PictureAsPdf
@@ -60,10 +68,16 @@ import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Slideshow
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.StickyNote2
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.SwitchAccount
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material.icons.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -149,6 +163,21 @@ enum class WindowType(
     CALCULATOR("Calculator", Icons.Rounded.Calculate, FluentTeal, startMaximizedOnCompact = false, category = "Tools", summary = "Arithmetic calculator with percent & history"),
     NOTEPAD("Notepad", Icons.Rounded.Description, FluentPurple, category = "Productivity", summary = "Local multi-note editor with link detection"),
     CLOCK("Clock", Icons.Rounded.Schedule, FluentBlueDarkPrimary, startMaximizedOnCompact = false, category = "Tools", summary = "Analog/digital clock, stopwatch & timer"),
+    // Ultimate Desktop Pack Modules
+    CODE_EDITOR("LT Code Editor", Icons.Rounded.Code, FluentTeal, category = "Developer", summary = "Offline multi-tab editor with syntax highlighting & HTML preview"),
+    TERMINAL("LT Terminal", Icons.Rounded.Terminal, Color(0xFF1F2937), category = "Developer", summary = "Safe built-in command interpreter with tabs & history"),
+    SCANNER("LT Scanner", Icons.Rounded.DocumentScanner, FluentBlueDarkPrimary, category = "Productivity", summary = "CameraX document scanner with filters & PDF export"),
+    STICKY_NOTES("LT Sticky Notes", Icons.Rounded.StickyNote2, FluentAmber, category = "Productivity", summary = "Room-backed draggable desktop sticky notes"),
+    SMART_SEARCH("Smart Search", Icons.Rounded.ManageSearch, FluentPurple, category = "System", summary = "Universal offline search across apps, notes, files & bookmarks"),
+    DESKTOP_PROFILES("Desktop Profiles", Icons.Rounded.SwitchAccount, FluentSuccess, category = "Personalization", summary = "Instant Study, Work, Gaming & custom desktop modes"),
+    NEARBY_SHARE("LT Nearby Share", Icons.Rounded.WifiTethering, FluentTeal, category = "System", summary = "Encrypted local Wi-Fi device-to-device file transfer"),
+    LOCK_OVERLAY("Privacy Lock", Icons.Rounded.Lock, FluentDanger, category = "System", summary = "App-level welcome overlay, PIN & private note guard"),
+    APP_SUGGESTIONS("Smart Suggestions", Icons.Rounded.TipsAndUpdates, FluentAmber, category = "System", summary = "Local Room usage engine with time-aware recommendations"),
+    MULTI_DISPLAY("Multi-Monitor", Icons.Rounded.Monitor, FluentBlueDarkPrimary, category = "System", summary = "DisplayManager detection & Presentation desktop mode"),
+    FOCUS_MODE("Focus Mode", Icons.Rounded.DoNotDisturbOn, FluentPurple, category = "Productivity", summary = "Distraction-free timer, ambient backdrop & session history"),
+    WINDOW_APPEARANCE("Window Transparency", Icons.Rounded.Layers, FluentTeal, category = "Personalization", summary = "Built-in window opacity, corners, shadows & animations"),
+    WALLPAPER_SLIDESHOW("Desktop Slideshow", Icons.Rounded.Slideshow, FluentCoral, category = "Personalization", summary = "SAF folder wallpaper slideshow with interval & shuffle"),
+    ACTIVITY_CENTER("Activity Center", Icons.Rounded.History, FluentBlueDarkPrimary, category = "System", summary = "Local Room log of launcher apps, notes & settings events"),
 }
 
 data class DesktopWindow(
@@ -171,6 +200,9 @@ fun DesktopWindowFrame(
     window: DesktopWindow,
     isFocused: Boolean,
     animationsEnabled: Boolean,
+    windowOpacity: Float = 0.97f,
+    windowCornerRadiusDp: Float = 12f,
+    windowShadowEnabled: Boolean = true,
     onFocus: () -> Unit,
     onMinimize: () -> Unit,
     onToggleMaximize: () -> Unit,
@@ -211,8 +243,10 @@ fun DesktopWindowFrame(
         var dragOffsetX by remember(window.id, snap, window.offsetXDp) { mutableFloatStateOf(snapX) }
         var dragOffsetY by remember(window.id, snap, window.offsetYDp) { mutableFloatStateOf(snapY) }
         val isEdgeToEdge = snap != SnapLayout.FLOATING
-        val shape = if (snap == SnapLayout.FULL) RoundedCornerShape(0.dp) else RoundedCornerShape(12.dp)
-        val borderColor = if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f) else acrylic.panelBorder
+        val cornerRadius = if (snap == SnapLayout.FULL) 0.dp else windowCornerRadiusDp.coerceIn(0f, 24f).dp
+        val shape = RoundedCornerShape(cornerRadius)
+        val borderColor = if (isFocused) MaterialTheme.colorScheme.primary.copy(alpha = 0.65f) else acrylic.panelBorder
+        val surfaceAlpha = windowOpacity.coerceIn(0.60f, 1.0f)
 
         AnimatedVisibility(
             visible = !window.isMinimized,
@@ -227,14 +261,14 @@ fun DesktopWindowFrame(
                     .width(targetW.dp)
                     .height(targetH.dp)
                     .then(
-                        if (!isEdgeToEdge) Modifier.shadow(if (isFocused) 20.dp else 8.dp, shape = shape, clip = false)
+                        if (!isEdgeToEdge && windowShadowEnabled) Modifier.shadow(if (isFocused) 20.dp else 8.dp, shape = shape, clip = false)
                         else Modifier
                     )
                     .clickable(interactionSource = null, indication = null) { onFocus() }
                     .testTag("window_${window.type.name.lowercase()}"),
                 shape = shape,
-                color = MaterialTheme.colorScheme.surface.copy(alpha = if (acrylic.isDark) 0.97f else 0.99f),
-                border = if (snap == SnapLayout.FULL) null else BorderStroke(1.dp, borderColor),
+                color = MaterialTheme.colorScheme.surface.copy(alpha = surfaceAlpha),
+                border = if (snap == SnapLayout.FULL) null else BorderStroke(if (isFocused) 1.5.dp else 1.dp, borderColor),
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     // Draggable Title Bar with Snap Layouts menu

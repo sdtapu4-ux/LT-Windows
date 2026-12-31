@@ -1,11 +1,28 @@
 package com.example.launcher
 
+import android.Manifest
 import android.app.Application
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import android.util.Base64
+import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.browser.LtBrowserController
+import com.example.database.ActivityLogEntity
+import com.example.database.AppUsageEntity
+import com.example.database.DesktopProfileEntity
+import com.example.database.FocusSessionEntity
+import com.example.database.LauncherDatabase
+import com.example.database.LauncherRoomRepository
+import com.example.database.NearbyTransferEntity
+import com.example.database.StickyNoteEntity
 import com.example.datastore.CalendarEventItem
 import com.example.datastore.ClipboardEntry
 import com.example.datastore.DesktopShortcut
@@ -19,18 +36,24 @@ import com.example.datastore.TaskbarAlignment
 import com.example.datastore.ThemeMode
 import com.example.datastore.WallpaperScaleMode
 import com.example.datastore.defaultDesktopShortcuts
+import com.example.focusmode.FocusTimerState
 import com.example.ui.theme.AccentPreset
 import com.example.wallpaper.saveCustomWallpaperToInternalStorage
 import com.example.windowmanager.DesktopWindow
 import com.example.windowmanager.SnapLayout
 import com.example.windowmanager.WindowType
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -63,16 +86,32 @@ data class LauncherUiState(
     val notifications: List<LauncherNotification> = emptyList(),
     val desktopRefreshTick: Int = 0,
     val activeDesktopIndex: Int = 0,
+    val isLockOverlayVisible: Boolean = false,
+    val focusTimer: FocusTimerState = FocusTimerState(),
 )
 
 class LauncherViewModel(application: Application) : AndroidViewModel(application) {
 
     val prefsRepository = LauncherPreferencesRepository(application)
+    val roomRepository = LauncherRoomRepository(LauncherDatabase.getInstance(application))
     val appRepository = AppRepository(application)
     val systemStatusHelper = SystemStatusHelper(application)
 
     val settings: StateFlow<LauncherSettings> = prefsRepository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, LauncherSettings())
+
+    val stickyNotes: StateFlow<List<StickyNoteEntity>> = roomRepository.stickyNotes
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val desktopProfiles: StateFlow<List<DesktopProfileEntity>> = roomRepository.desktopProfiles
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val appUsage: StateFlow<List<AppUsageEntity>> = roomRepository.appUsage
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val activityLogs: StateFlow<List<ActivityLogEntity>> = roomRepository.activityLogs
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val focusSessions: StateFlow<List<FocusSessionEntity>> = roomRepository.focusSessions
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val nearbyTransfers: StateFlow<List<NearbyTransferEntity>> = roomRepository.nearbyTransfers
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val browserController = LtBrowserController(
         context = application,
@@ -89,11 +128,19 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<LauncherUiState> = _uiState.asStateFlow()
 
     private var nextZOrder = 1
+    private var focusTimerJob: Job? = null
 
     init {
         refreshApps()
         refreshSystemStatus()
         seedInitialNotifications()
+        viewModelScope.launch {
+            roomRepository.ensureDefaultProfiles()
+            val initial = prefsRepository.settingsFlow.first()
+            if (initial.lockOverlayEnabled) {
+                _uiState.update { it.copy(isLockOverlayVisible = true) }
+            }
+        }
     }
 
     private fun seedInitialNotifications() {
@@ -309,6 +356,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         extraUrl: String? = null,
     ) {
         recordRecentAction("builtin:${type.name}")
+        viewModelScope.launch {
+            if (settings.value.usageTrackingEnabled) {
+                roomRepository.recordAppLaunch("builtin:${type.name}", type.title)
+            }
+            if (type != WindowType.ACTIVITY_CENTER) {
+                roomRepository.logActivity("Apps", "Opened ${type.title}", type.category, "builtin:${type.name}")
+            }
+        }
         _uiState.update { state ->
             val existing = state.windows.firstOrNull { it.type == type }
             val newZ = nextZOrder++
@@ -513,6 +568,13 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             val launched = appRepository.launchApp(key)
             if (launched) {
                 recordRecentAction(key)
+                val label = _uiState.value.installedApps.firstOrNull { it.packageName == key }?.label ?: key
+                viewModelScope.launch {
+                    if (settings.value.usageTrackingEnabled) {
+                        roomRepository.recordAppLaunch(key, label)
+                    }
+                    roomRepository.logActivity("Apps", "Launched $label", key, key)
+                }
                 closeAllOverlays()
             } else {
                 showToast("Could not open app")
@@ -657,6 +719,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefsRepository.setThemeMode(mode) }
     fun setWallpaperPreset(id: String) = viewModelScope.launch {
         prefsRepository.setWallpaperPreset(id)
+        roomRepository.logActivity("Settings", "Wallpaper changed", id)
         showToast("Wallpaper updated")
     }
     fun applyCustomWallpaperUri(uri: Uri) = viewModelScope.launch {
@@ -712,6 +775,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 listOf(note) + current
             }.sortedByDescending { it.updatedAtMillis }
             prefsRepository.setNotes(updated)
+            roomRepository.logActivity("Notes", "Saved note", note.title.ifBlank { "Untitled" })
         }
     }
 
@@ -818,4 +882,260 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     suspend fun exportBackupJson(): String = prefsRepository.exportBackupJson()
     suspend fun importBackupJson(rawJson: String): Boolean = prefsRepository.importBackupJson(rawJson)
+
+    // ==================== ULTIMATE DESKTOP PACK ACTIONS ====================
+
+    fun logActivity(category: String, title: String, detail: String = "") {
+        viewModelScope.launch { roomRepository.logActivity(category, title, detail) }
+    }
+
+    fun deleteActivity(id: Long) = viewModelScope.launch { roomRepository.deleteActivity(id) }
+    fun clearActivities() = viewModelScope.launch { roomRepository.clearActivities(); showToast("Activity history cleared") }
+
+    // Sticky Notes (Room)
+    fun upsertStickyNote(note: StickyNoteEntity) = viewModelScope.launch {
+        roomRepository.upsertStickyNote(note)
+    }
+
+    fun createQuickStickyNote() = viewModelScope.launch {
+        val count = stickyNotes.value.size
+        val note = StickyNoteEntity(
+            id = UUID.randomUUID().toString(),
+            title = "Sticky Note ${count + 1}",
+            content = "",
+            isPinnedToDesktop = true,
+            xDp = 24f + (count % 4) * 20f,
+            yDp = 128f + (count % 4) * 24f,
+        )
+        roomRepository.upsertStickyNote(note)
+        roomRepository.logActivity("Notes", "Created sticky note", note.title)
+        openWindow(WindowType.STICKY_NOTES)
+    }
+
+    fun deleteStickyNote(id: String) = viewModelScope.launch { roomRepository.deleteStickyNote(id) }
+    fun moveStickyNote(id: String, xDp: Float, yDp: Float) = viewModelScope.launch { roomRepository.moveStickyNote(id, xDp, yDp) }
+    fun setStickyNotePinned(id: String, pinned: Boolean) = viewModelScope.launch { roomRepository.setStickyNotePinned(id, pinned) }
+
+    // Desktop Profiles (Room)
+    fun applyDesktopProfile(profile: DesktopProfileEntity) = viewModelScope.launch {
+        prefsRepository.setActiveProfileId(profile.id)
+        prefsRepository.setThemeMode(runCatching { ThemeMode.valueOf(profile.themeMode) }.getOrDefault(ThemeMode.DARK))
+        prefsRepository.setAccentPreset(runCatching { AccentPreset.valueOf(profile.accentPreset) }.getOrDefault(AccentPreset.BLUE))
+        prefsRepository.setWallpaperPreset(profile.wallpaperPresetId)
+        prefsRepository.setIconSize(runCatching { IconSizePreset.valueOf(profile.iconSize) }.getOrDefault(IconSizePreset.MEDIUM))
+        prefsRepository.setTaskbarAlignment(runCatching { TaskbarAlignment.valueOf(profile.taskbarAlignment) }.getOrDefault(TaskbarAlignment.CENTER))
+        prefsRepository.setTaskbarVisible(profile.taskbarVisible)
+        prefsRepository.setTaskbarAutoHide(profile.taskbarAutoHide)
+        prefsRepository.setStartMenuLayout(runCatching { StartMenuLayout.valueOf(profile.startMenuLayout) }.getOrDefault(StartMenuLayout.DEFAULT))
+        prefsRepository.setShowDesktopClock(profile.showDesktopClock)
+        val cur = settings.value
+        prefsRepository.setWindowAppearance(profile.windowOpacity, cur.windowCornerRadiusDp, cur.windowShadowEnabled)
+        roomRepository.logActivity("Profiles", "Switched profile", profile.name)
+        showToast("Applied ${profile.name}")
+    }
+
+    fun saveCurrentAsProfile(name: String, description: String) = viewModelScope.launch {
+        val s = settings.value
+        val profile = DesktopProfileEntity(
+            id = "custom_${UUID.randomUUID()}",
+            name = name.trim().ifBlank { "Custom Profile" },
+            description = description.trim().ifBlank { "Saved launcher appearance & taskbar layout." },
+            isBuiltIn = false,
+            themeMode = s.themeMode.name,
+            accentPreset = s.accentPreset.name,
+            wallpaperPresetId = s.wallpaperPresetId,
+            iconSize = s.iconSize.name,
+            taskbarAlignment = s.taskbarAlignment.name,
+            taskbarVisible = s.taskbarVisible,
+            taskbarAutoHide = s.taskbarAutoHide,
+            startMenuLayout = s.startMenuLayout.name,
+            showDesktopClock = s.showDesktopClockWidget,
+            windowOpacity = s.windowOpacity,
+        )
+        roomRepository.saveProfile(profile)
+        prefsRepository.setActiveProfileId(profile.id)
+        roomRepository.logActivity("Profiles", "Saved profile", profile.name)
+        showToast("Saved ${profile.name}")
+    }
+
+    fun renameProfile(profile: DesktopProfileEntity, newName: String) = viewModelScope.launch {
+        roomRepository.saveProfile(profile.copy(name = newName.trim().ifBlank { profile.name }, updatedAtMillis = System.currentTimeMillis()))
+    }
+
+    fun deleteCustomProfile(id: String) = viewModelScope.launch {
+        roomRepository.deleteCustomProfile(id)
+        if (settings.value.activeProfileId == id) prefsRepository.setActiveProfileId("profile_personal")
+        showToast("Deleted custom profile")
+    }
+
+    // Smart Search & Suggestions
+    fun saveRecentSearch(query: String) = viewModelScope.launch {
+        val clean = query.trim()
+        if (clean.isEmpty()) return@launch
+        val next = (listOf(clean) + settings.value.recentSearches.filterNot { it.equals(clean, ignoreCase = true) }).take(15)
+        prefsRepository.setRecentSearches(next)
+    }
+
+    fun setIndexedFolderUri(uri: String?) = viewModelScope.launch { prefsRepository.setIndexedFolderUri(uri) }
+    fun setUsageTrackingEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setUsageTrackingEnabled(enabled) }
+    fun setSuggestionPinned(key: String, pinned: Boolean) = viewModelScope.launch { roomRepository.setSuggestionPinned(key, pinned) }
+    fun setSuggestionHidden(key: String, hidden: Boolean) = viewModelScope.launch { roomRepository.setSuggestionHidden(key, hidden) }
+    fun clearAppUsage() = viewModelScope.launch { roomRepository.clearAppUsage(); showToast("Cleared suggestion usage data") }
+
+    // Desktop View / Sort
+    fun setDesktopSortMode(mode: String) = viewModelScope.launch {
+        prefsRepository.setDesktopSortMode(mode)
+        showToast("Sorted desktop icons: ${mode.lowercase().replaceFirstChar(Char::uppercase)}")
+    }
+
+    fun setDesktopViewMode(mode: String) = viewModelScope.launch {
+        prefsRepository.setDesktopViewMode(mode)
+        showToast("Desktop view: ${mode.lowercase().replaceFirstChar(Char::uppercase)}")
+    }
+
+    // Window Appearance
+    fun setWindowAppearance(opacity: Float, cornerRadiusDp: Float, shadowEnabled: Boolean) = viewModelScope.launch {
+        prefsRepository.setWindowAppearance(opacity, cornerRadiusDp, shadowEnabled)
+    }
+
+    // Wallpaper Slideshow
+    fun setSlideshowFolderUri(uri: String?) = viewModelScope.launch { prefsRepository.setSlideshowFolderUri(uri) }
+    fun setSlideshowConfig(enabled: Boolean, intervalMinutes: Int, randomOrder: Boolean) = viewModelScope.launch {
+        prefsRepository.setSlideshowConfig(enabled, intervalMinutes, randomOrder)
+    }
+    fun setSlideshowCurrentIndex(index: Int) = viewModelScope.launch { prefsRepository.setSlideshowCurrentIndex(index) }
+
+    // Nearby Share history
+    fun logNearbyTransfer(direction: String, fileName: String, peerName: String, sizeBytes: Long, status: String) = viewModelScope.launch {
+        roomRepository.logNearbyTransfer(direction, fileName, peerName, sizeBytes, status)
+        roomRepository.logActivity("Nearby", "$direction $fileName", "$peerName ($status)")
+    }
+
+    // App-Level Custom Lock Overlay (salted SHA-256 PIN)
+    fun setLockOverlayEnabled(enabled: Boolean) = viewModelScope.launch { prefsRepository.setLockOverlayEnabled(enabled) }
+    fun setLockGreeting(greeting: String) = viewModelScope.launch { prefsRepository.setLockGreeting(greeting) }
+    fun setHidePrivateNotesOnDesktop(hide: Boolean) = viewModelScope.launch { prefsRepository.setHidePrivateNotesOnDesktop(hide) }
+    fun showLockOverlay() { _uiState.update { it.copy(isLockOverlayVisible = true) } }
+    fun dismissLockOverlay() { _uiState.update { it.copy(isLockOverlayVisible = false) } }
+
+    fun setLockPin(rawPin: String?) = viewModelScope.launch {
+        if (rawPin.isNullOrBlank()) {
+            prefsRepository.setLockPin(null, null)
+        } else {
+            val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+            val saltB64 = Base64.encodeToString(salt, Base64.NO_WRAP)
+            val hashB64 = hashPinWithSalt(rawPin, salt)
+            prefsRepository.setLockPin(hashB64, saltB64)
+        }
+    }
+
+    fun verifyLockPin(candidate: String): Boolean {
+        val hash = settings.value.lockPinHash ?: return true
+        val saltB64 = settings.value.lockPinSalt ?: return false
+        val salt = runCatching { Base64.decode(saltB64, Base64.NO_WRAP) }.getOrNull() ?: return false
+        return MessageDigest.isEqual(
+            hashPinWithSalt(candidate, salt).toByteArray(Charsets.UTF_8),
+            hash.toByteArray(Charsets.UTF_8),
+        )
+    }
+
+    private fun hashPinWithSalt(pin: String, salt: ByteArray): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        md.update(salt)
+        md.update(pin.toByteArray(Charsets.UTF_8))
+        return Base64.encodeToString(md.digest(), Base64.NO_WRAP)
+    }
+
+    // Focus Mode Timer
+    fun setFocusPreferences(hideWidgets: Boolean, hideSuggestions: Boolean) = viewModelScope.launch {
+        prefsRepository.setFocusPreferences(hideWidgets, hideSuggestions)
+    }
+
+    fun startFocusSession(minutes: Int) {
+        focusTimerJob?.cancel()
+        val safeMin = minutes.coerceIn(1, 240)
+        val total = safeMin * 60
+        val startedAt = System.currentTimeMillis()
+        _uiState.update {
+            it.copy(
+                focusTimer = FocusTimerState(
+                    isActive = true,
+                    isPaused = false,
+                    targetMinutes = safeMin,
+                    remainingSeconds = total,
+                    totalSeconds = total,
+                    startedAtMillis = startedAt,
+                )
+            )
+        }
+        logActivity("Focus", "Started ${safeMin}m focus session")
+        launchFocusTicker()
+    }
+
+    fun pauseFocusSession() {
+        _uiState.update { it.copy(focusTimer = it.focusTimer.copy(isPaused = true)) }
+    }
+
+    fun resumeFocusSession() {
+        _uiState.update { it.copy(focusTimer = it.focusTimer.copy(isPaused = false)) }
+    }
+
+    fun stopFocusSession() {
+        focusTimerJob?.cancel()
+        val cur = _uiState.value.focusTimer
+        if (cur.isActive) {
+            viewModelScope.launch {
+                roomRepository.logFocusSession(cur.targetMinutes, false, cur.startedAtMillis, System.currentTimeMillis())
+                roomRepository.logActivity("Focus", "Ended focus session early", "${cur.targetMinutes}m target")
+            }
+        }
+        _uiState.update { it.copy(focusTimer = FocusTimerState(targetMinutes = cur.targetMinutes)) }
+        showToast("Focus session ended")
+    }
+
+    fun clearFocusSessions() = viewModelScope.launch { roomRepository.clearFocusSessions() }
+
+    private fun launchFocusTicker() {
+        focusTimerJob = viewModelScope.launch {
+            while (true) {
+                delay(1_000L)
+                val cur = _uiState.value.focusTimer
+                if (!cur.isActive) break
+                if (cur.isPaused) continue
+                val nextRem = (cur.remainingSeconds - 1).coerceAtLeast(0)
+                if (nextRem == 0) {
+                    roomRepository.logFocusSession(cur.targetMinutes, true, cur.startedAtMillis, System.currentTimeMillis())
+                    roomRepository.logActivity("Focus", "Completed ${cur.targetMinutes}m focus session")
+                    addNotification("Focus session complete", "Nice work! You finished ${cur.targetMinutes} minutes.")
+                    postFocusCompleteNotification(cur.targetMinutes)
+                    _uiState.update { it.copy(focusTimer = FocusTimerState(targetMinutes = cur.targetMinutes)) }
+                    showToast("Focus session complete!")
+                    break
+                } else {
+                    _uiState.update { it.copy(focusTimer = cur.copy(remainingSeconds = nextRem)) }
+                }
+            }
+        }
+    }
+
+    private fun postFocusCompleteNotification(minutes: Int) {
+        val app = getApplication<Application>()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = app.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        val channelId = "lt_focus_channel"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            nm.createNotificationChannel(
+                NotificationChannel(channelId, "LT Focus Mode", NotificationManager.IMPORTANCE_DEFAULT)
+            )
+        }
+        val notif = NotificationCompat.Builder(app, channelId)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Focus Session Complete")
+            .setContentText("You completed your $minutes-minute LT Focus session.")
+            .setAutoCancel(true)
+            .build()
+        nm.notify(4102, notif)
+    }
 }

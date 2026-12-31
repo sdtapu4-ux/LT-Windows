@@ -44,6 +44,11 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Slideshow
+import androidx.compose.material.icons.rounded.SortByAlpha
+import androidx.compose.material.icons.rounded.StickyNote2
+import androidx.compose.material.icons.rounded.SwitchAccount
+import androidx.compose.material.icons.rounded.ViewCompact
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -69,6 +74,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -84,11 +91,13 @@ import com.example.commonui.DesktopFolderBadge
 import com.example.commonui.FolderHeaderIcon
 import com.example.commonui.MenuActionRow
 import com.example.commonui.RealAppIcon
+import com.example.database.StickyNoteEntity
 import com.example.datastore.DesktopShortcut
 import com.example.datastore.LauncherSettings
 import com.example.datastore.ShortcutKind
 import com.example.launcher.AppRepository
 import com.example.launcher.InstalledAppInfo
+import com.example.stickynotes.DesktopPinnedStickyNote
 import com.example.ui.theme.LocalAcrylicColors
 import com.example.windowmanager.WindowType
 import kotlinx.coroutines.delay
@@ -120,6 +129,14 @@ fun DesktopScreen(
     onOpenDefaultHomeSettings: () -> Unit,
     onOpenAppDrawer: () -> Unit,
     onDismissWelcomeBanner: () -> Unit,
+    pinnedStickyNotes: List<StickyNoteEntity> = emptyList(),
+    hidePrivateNotes: Boolean = false,
+    focusHideWidgets: Boolean = false,
+    onMoveStickyNote: (String, Float, Float) -> Unit = { _, _, _ -> },
+    onUnpinStickyNote: (String) -> Unit = {},
+    onNewStickyNote: () -> Unit = {},
+    onSetDesktopSortMode: (String) -> Unit = {},
+    onSetDesktopViewMode: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -148,9 +165,30 @@ fun DesktopScreen(
         SimpleDateFormat("EEEE, MMMM d", Locale.getDefault()).format(now)
     }
 
+    val isCompactView = settings.desktopViewMode == "COMPACT"
+    val effectiveIconSize = if (isCompactView) (settings.iconSize.dpSize * 0.80f).coerceAtLeast(32f) else settings.iconSize.dpSize
+    val effectiveCellW = if (isCompactView) (settings.iconSize.cellWidthDp * 0.86f).coerceAtLeast(66f) else settings.iconSize.cellWidthDp
+    val effectiveCellH = if (isCompactView) (settings.iconSize.cellHeightDp * 0.84f).coerceAtLeast(70f) else settings.iconSize.cellHeightDp
+
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.type == PointerEventType.Press && event.buttons.isSecondaryPressed) {
+                            val change = event.changes.firstOrNull()
+                            if (change != null) {
+                                selectedShortcutId = null
+                                desktopMenuOffset = change.position
+                                showDesktopMenu = true
+                                change.consume()
+                            }
+                        }
+                    }
+                }
+            }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
@@ -171,7 +209,7 @@ fun DesktopScreen(
         val containerHeightDp = maxHeight.value
 
         // Desktop Live Date & Time Hero Widget
-        if (settings.showDesktopClockWidget) {
+        if (settings.showDesktopClockWidget && !focusHideWidgets) {
             Column(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -248,13 +286,30 @@ fun DesktopScreen(
             }
         }
 
-        // Draggable Desktop Shortcuts & Folders
-        settings.desktopShortcuts.forEach { shortcut ->
+        // Draggable Desktop Shortcuts & Folders (sorted when NAME or TYPE is selected)
+        val displayedShortcuts = remember(settings.desktopShortcuts, settings.desktopSortMode, containerWidthDp, effectiveCellW, effectiveCellH) {
+            when (settings.desktopSortMode) {
+                "NAME" -> {
+                    val cols = ((containerWidthDp - 16f) / (effectiveCellW + 8f)).toInt().coerceAtLeast(1)
+                    settings.desktopShortcuts.sortedBy { it.label.lowercase() }.mapIndexed { idx, sc ->
+                        sc.copy(xDp = 12f + (idx % cols) * (effectiveCellW + 8f), yDp = 118f + (idx / cols) * (effectiveCellH + 8f))
+                    }
+                }
+                "TYPE" -> {
+                    val cols = ((containerWidthDp - 16f) / (effectiveCellW + 8f)).toInt().coerceAtLeast(1)
+                    settings.desktopShortcuts.sortedWith(compareBy({ it.kind.ordinal }, { it.label.lowercase() })).mapIndexed { idx, sc ->
+                        sc.copy(xDp = 12f + (idx % cols) * (effectiveCellW + 8f), yDp = 118f + (idx / cols) * (effectiveCellH + 8f))
+                    }
+                }
+                else -> settings.desktopShortcuts
+            }
+        }
+        displayedShortcuts.forEach { shortcut ->
             DesktopShortcutItem(
                 shortcut = shortcut,
-                iconSizeDp = settings.iconSize.dpSize,
-                cellWidthDp = settings.iconSize.cellWidthDp,
-                cellHeightDp = settings.iconSize.cellHeightDp,
+                iconSizeDp = effectiveIconSize,
+                cellWidthDp = effectiveCellW,
+                cellHeightDp = effectiveCellH,
                 containerWidthDp = containerWidthDp,
                 containerHeightDp = containerHeightDp,
                 isSelected = selectedShortcutId == shortcut.id,
@@ -276,7 +331,10 @@ fun DesktopScreen(
                         ShortcutKind.FOLDER -> onOpenFolder(shortcut.id)
                     }
                 },
-                onMoveCommit = { newX, newY -> onMoveShortcut(shortcut.id, newX, newY) },
+                onMoveCommit = { newX, newY ->
+                    if (settings.desktopSortMode != "CUSTOM") onSetDesktopSortMode("CUSTOM")
+                    onMoveShortcut(shortcut.id, newX, newY)
+                },
                 onTogglePin = {
                     val key = if (shortcut.kind == ShortcutKind.BUILT_IN) "builtin:${shortcut.target}" else shortcut.target
                     onTogglePin(key)
@@ -292,6 +350,22 @@ fun DesktopScreen(
                     }
                 },
             )
+        }
+
+        // Pinned Room Sticky Notes Overlay (hidden during Focus Mode widgets-hide or if private guard enabled)
+        if (!focusHideWidgets) {
+            pinnedStickyNotes
+                .filter { !(hidePrivateNotes && it.isPrivate) }
+                .forEach { note ->
+                    DesktopPinnedStickyNote(
+                        note = note,
+                        containerWidthDp = containerWidthDp,
+                        containerHeightDp = containerHeightDp,
+                        onMoveCommit = { x, y -> onMoveStickyNote(note.id, x, y) },
+                        onUnpin = { onUnpinStickyNote(note.id) },
+                        onOpenEditor = { onOpenWindow(WindowType.STICKY_NOTES, null) },
+                    )
+                }
         }
 
         // Empty desktop hint
@@ -322,14 +396,14 @@ fun DesktopScreen(
             }
         }
 
-        // Right-click-style Desktop Context Menu
+        // Right-click / Long-press Desktop Context Menu
         AnimatedVisibility(
             visible = showDesktopMenu,
             enter = fadeIn() + scaleIn(initialScale = 0.92f),
             exit = fadeOut() + scaleOut(targetScale = 0.92f),
             modifier = Modifier.offset {
-                val maxX = with(density) { (containerWidthDp - 230f).coerceAtLeast(8f).dp.toPx() }
-                val maxY = with(density) { (containerHeightDp - 330f).coerceAtLeast(8f).dp.toPx() }
+                val maxX = with(density) { (containerWidthDp - 242f).coerceAtLeast(8f).dp.toPx() }
+                val maxY = with(density) { (containerHeightDp - 470f).coerceAtLeast(8f).dp.toPx() }
                 IntOffset(
                     desktopMenuOffset.x.coerceIn(12f, maxX).roundToInt(),
                     desktopMenuOffset.y.coerceIn(12f, maxY).roundToInt(),
@@ -339,10 +413,35 @@ fun DesktopScreen(
             AcrylicPanel(
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
-                    .width(224.dp)
+                    .width(236.dp)
                     .testTag("desktop_context_menu"),
             ) {
                 Column(modifier = Modifier.padding(6.dp)) {
+                    MenuActionRow(
+                        icon = Icons.Rounded.ViewCompact,
+                        label = if (isCompactView) "View: Compact (switch Icons)" else "View: Icons (switch Compact)",
+                        onClick = {
+                            showDesktopMenu = false
+                            onSetDesktopViewMode(if (isCompactView) "ICONS" else "COMPACT")
+                        },
+                    )
+                    MenuActionRow(
+                        icon = Icons.Rounded.SortByAlpha,
+                        label = when (settings.desktopSortMode) {
+                            "NAME" -> "Sort by: Name → Type"
+                            "TYPE" -> "Sort by: Type → Custom"
+                            else -> "Sort by: Custom → Name"
+                        },
+                        onClick = {
+                            showDesktopMenu = false
+                            val next = when (settings.desktopSortMode) {
+                                "CUSTOM" -> "NAME"
+                                "NAME" -> "TYPE"
+                                else -> "CUSTOM"
+                            }
+                            onSetDesktopSortMode(next)
+                        },
+                    )
                     MenuActionRow(
                         icon = Icons.Rounded.Refresh,
                         label = "Refresh desktop",
@@ -356,9 +455,11 @@ fun DesktopScreen(
                         label = "Arrange icons grid",
                         onClick = {
                             showDesktopMenu = false
+                            onSetDesktopSortMode("CUSTOM")
                             onResetGrid()
                         },
                     )
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.outline)
                     MenuActionRow(
                         icon = Icons.Rounded.CreateNewFolder,
                         label = "New folder",
@@ -366,6 +467,14 @@ fun DesktopScreen(
                             showDesktopMenu = false
                             newFolderName = "New Folder"
                             showNewFolderDialog = true
+                        },
+                    )
+                    MenuActionRow(
+                        icon = Icons.Rounded.StickyNote2,
+                        label = "New sticky note",
+                        onClick = {
+                            showDesktopMenu = false
+                            onNewStickyNote()
                         },
                     )
                     MenuActionRow(
@@ -382,7 +491,23 @@ fun DesktopScreen(
                         label = "Personalize",
                         onClick = {
                             showDesktopMenu = false
-                            onOpenWindow(WindowType.SETTINGS, "Personalization")
+                            onOpenWindow(WindowType.THEME_STUDIO, null)
+                        },
+                    )
+                    MenuActionRow(
+                        icon = Icons.Rounded.SwitchAccount,
+                        label = "Desktop profiles",
+                        onClick = {
+                            showDesktopMenu = false
+                            onOpenWindow(WindowType.DESKTOP_PROFILES, null)
+                        },
+                    )
+                    MenuActionRow(
+                        icon = Icons.Rounded.Slideshow,
+                        label = "Wallpaper slideshow",
+                        onClick = {
+                            showDesktopMenu = false
+                            onOpenWindow(WindowType.WALLPAPER_SLIDESHOW, null)
                         },
                     )
                     MenuActionRow(

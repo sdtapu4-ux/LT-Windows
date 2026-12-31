@@ -191,6 +191,28 @@ data class LauncherSettings(
     val browserDownloads: List<BrowserDownloadRecord> = emptyList(),
     val savedBrowserTabs: List<SavedBrowserTab> = emptyList(),
     val pdfBookmarks: Map<String, Set<Int>> = emptyMap(),
+    // Ultimate Desktop Pack Preferences
+    val windowOpacity: Float = 0.97f,
+    val windowCornerRadiusDp: Float = 12f,
+    val windowShadowEnabled: Boolean = true,
+    val activeProfileId: String = "profile_personal",
+    val lockOverlayEnabled: Boolean = false,
+    val lockPinHash: String? = null,
+    val lockPinSalt: String? = null,
+    val lockGreeting: String = "Welcome back",
+    val hidePrivateNotesOnDesktop: Boolean = false,
+    val usageTrackingEnabled: Boolean = true,
+    val recentSearches: List<String> = emptyList(),
+    val indexedFolderUri: String? = null,
+    val desktopSortMode: String = "CUSTOM",
+    val desktopViewMode: String = "ICONS",
+    val slideshowFolderUri: String? = null,
+    val slideshowEnabled: Boolean = false,
+    val slideshowIntervalMinutes: Int = 15,
+    val slideshowRandomOrder: Boolean = false,
+    val slideshowCurrentIndex: Int = 0,
+    val focusHideWidgets: Boolean = true,
+    val focusHideSuggestions: Boolean = true,
 )
 
 fun defaultDesktopShortcuts(): List<DesktopShortcut> = listOf(
@@ -267,6 +289,27 @@ class LauncherPreferencesRepository(private val context: Context) {
         val BROWSER_DOWNLOADS = stringPreferencesKey("lt_browser_downloads_json")
         val BROWSER_SAVED_TABS = stringPreferencesKey("lt_browser_saved_tabs_json")
         val PDF_BOOKMARKS = stringPreferencesKey("pdf_bookmarks_json")
+        val WINDOW_OPACITY = floatPreferencesKey("window_opacity")
+        val WINDOW_CORNER_RADIUS = floatPreferencesKey("window_corner_radius_dp")
+        val WINDOW_SHADOW_ENABLED = booleanPreferencesKey("window_shadow_enabled")
+        val ACTIVE_PROFILE_ID = stringPreferencesKey("active_profile_id")
+        val LOCK_OVERLAY_ENABLED = booleanPreferencesKey("lock_overlay_enabled")
+        val LOCK_PIN_HASH = stringPreferencesKey("lock_pin_hash")
+        val LOCK_PIN_SALT = stringPreferencesKey("lock_pin_salt")
+        val LOCK_GREETING = stringPreferencesKey("lock_greeting")
+        val HIDE_PRIVATE_NOTES = booleanPreferencesKey("hide_private_notes_desktop")
+        val USAGE_TRACKING_ENABLED = booleanPreferencesKey("usage_tracking_enabled")
+        val RECENT_SEARCHES = stringPreferencesKey("recent_searches_json")
+        val INDEXED_FOLDER_URI = stringPreferencesKey("indexed_folder_uri")
+        val DESKTOP_SORT_MODE = stringPreferencesKey("desktop_sort_mode")
+        val DESKTOP_VIEW_MODE = stringPreferencesKey("desktop_view_mode")
+        val SLIDESHOW_FOLDER_URI = stringPreferencesKey("slideshow_folder_uri")
+        val SLIDESHOW_ENABLED = booleanPreferencesKey("slideshow_enabled")
+        val SLIDESHOW_INTERVAL_MIN = intPreferencesKey("slideshow_interval_minutes")
+        val SLIDESHOW_RANDOM_ORDER = booleanPreferencesKey("slideshow_random_order")
+        val SLIDESHOW_CURRENT_INDEX = intPreferencesKey("slideshow_current_index")
+        val FOCUS_HIDE_WIDGETS = booleanPreferencesKey("focus_hide_widgets")
+        val FOCUS_HIDE_SUGGESTIONS = booleanPreferencesKey("focus_hide_suggestions")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.launcherDataStore.data.map { prefs ->
@@ -328,6 +371,27 @@ class LauncherPreferencesRepository(private val context: Context) {
             browserDownloads = prefs[Keys.BROWSER_DOWNLOADS]?.let(::decodeDownloads) ?: emptyList(),
             savedBrowserTabs = prefs[Keys.BROWSER_SAVED_TABS]?.let(::decodeSavedTabs) ?: emptyList(),
             pdfBookmarks = prefs[Keys.PDF_BOOKMARKS]?.let(::decodePdfBookmarks) ?: emptyMap(),
+            windowOpacity = (prefs[Keys.WINDOW_OPACITY] ?: 0.97f).coerceIn(0.60f, 1.0f),
+            windowCornerRadiusDp = (prefs[Keys.WINDOW_CORNER_RADIUS] ?: 12f).coerceIn(0f, 24f),
+            windowShadowEnabled = prefs[Keys.WINDOW_SHADOW_ENABLED] ?: true,
+            activeProfileId = prefs[Keys.ACTIVE_PROFILE_ID] ?: "profile_personal",
+            lockOverlayEnabled = prefs[Keys.LOCK_OVERLAY_ENABLED] ?: false,
+            lockPinHash = prefs[Keys.LOCK_PIN_HASH],
+            lockPinSalt = prefs[Keys.LOCK_PIN_SALT],
+            lockGreeting = prefs[Keys.LOCK_GREETING] ?: "Welcome back",
+            hidePrivateNotesOnDesktop = prefs[Keys.HIDE_PRIVATE_NOTES] ?: false,
+            usageTrackingEnabled = prefs[Keys.USAGE_TRACKING_ENABLED] ?: true,
+            recentSearches = prefs[Keys.RECENT_SEARCHES]?.let(::decodeStringList) ?: emptyList(),
+            indexedFolderUri = prefs[Keys.INDEXED_FOLDER_URI],
+            desktopSortMode = prefs[Keys.DESKTOP_SORT_MODE] ?: "CUSTOM",
+            desktopViewMode = prefs[Keys.DESKTOP_VIEW_MODE] ?: "ICONS",
+            slideshowFolderUri = prefs[Keys.SLIDESHOW_FOLDER_URI],
+            slideshowEnabled = prefs[Keys.SLIDESHOW_ENABLED] ?: false,
+            slideshowIntervalMinutes = (prefs[Keys.SLIDESHOW_INTERVAL_MIN] ?: 15).coerceIn(1, 240),
+            slideshowRandomOrder = prefs[Keys.SLIDESHOW_RANDOM_ORDER] ?: false,
+            slideshowCurrentIndex = prefs[Keys.SLIDESHOW_CURRENT_INDEX] ?: 0,
+            focusHideWidgets = prefs[Keys.FOCUS_HIDE_WIDGETS] ?: true,
+            focusHideSuggestions = prefs[Keys.FOCUS_HIDE_SUGGESTIONS] ?: true,
         )
     }
 
@@ -375,6 +439,41 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setBrowserHistory(list: List<BrowserHistoryItem>) = context.launcherDataStore.edit { it[Keys.BROWSER_HISTORY] = encodeHistory(list.take(120)) }
     suspend fun setBrowserDownloads(list: List<BrowserDownloadRecord>) = context.launcherDataStore.edit { it[Keys.BROWSER_DOWNLOADS] = encodeDownloads(list.take(80)) }
     suspend fun setSavedBrowserTabs(list: List<SavedBrowserTab>) = context.launcherDataStore.edit { it[Keys.BROWSER_SAVED_TABS] = encodeSavedTabs(list.take(12)) }
+
+    // Ultimate Desktop Pack Writers
+    suspend fun setWindowAppearance(opacity: Float, cornerRadiusDp: Float, shadowEnabled: Boolean) = context.launcherDataStore.edit {
+        it[Keys.WINDOW_OPACITY] = opacity.coerceIn(0.60f, 1.0f)
+        it[Keys.WINDOW_CORNER_RADIUS] = cornerRadiusDp.coerceIn(0f, 24f)
+        it[Keys.WINDOW_SHADOW_ENABLED] = shadowEnabled
+    }
+    suspend fun setActiveProfileId(id: String) = context.launcherDataStore.edit { it[Keys.ACTIVE_PROFILE_ID] = id }
+    suspend fun setLockOverlayEnabled(enabled: Boolean) = context.launcherDataStore.edit { it[Keys.LOCK_OVERLAY_ENABLED] = enabled }
+    suspend fun setLockPin(hash: String?, salt: String?) = context.launcherDataStore.edit {
+        if (hash == null || salt == null) { it.remove(Keys.LOCK_PIN_HASH); it.remove(Keys.LOCK_PIN_SALT) }
+        else { it[Keys.LOCK_PIN_HASH] = hash; it[Keys.LOCK_PIN_SALT] = salt }
+    }
+    suspend fun setLockGreeting(greeting: String) = context.launcherDataStore.edit { it[Keys.LOCK_GREETING] = greeting.take(60) }
+    suspend fun setHidePrivateNotesOnDesktop(hide: Boolean) = context.launcherDataStore.edit { it[Keys.HIDE_PRIVATE_NOTES] = hide }
+    suspend fun setUsageTrackingEnabled(enabled: Boolean) = context.launcherDataStore.edit { it[Keys.USAGE_TRACKING_ENABLED] = enabled }
+    suspend fun setRecentSearches(list: List<String>) = context.launcherDataStore.edit { it[Keys.RECENT_SEARCHES] = encodeStringList(list.take(15)) }
+    suspend fun setIndexedFolderUri(uri: String?) = context.launcherDataStore.edit {
+        if (uri == null) it.remove(Keys.INDEXED_FOLDER_URI) else it[Keys.INDEXED_FOLDER_URI] = uri
+    }
+    suspend fun setDesktopSortMode(mode: String) = context.launcherDataStore.edit { it[Keys.DESKTOP_SORT_MODE] = mode }
+    suspend fun setDesktopViewMode(mode: String) = context.launcherDataStore.edit { it[Keys.DESKTOP_VIEW_MODE] = mode }
+    suspend fun setSlideshowFolderUri(uri: String?) = context.launcherDataStore.edit {
+        if (uri == null) it.remove(Keys.SLIDESHOW_FOLDER_URI) else it[Keys.SLIDESHOW_FOLDER_URI] = uri
+    }
+    suspend fun setSlideshowConfig(enabled: Boolean, intervalMinutes: Int, randomOrder: Boolean) = context.launcherDataStore.edit {
+        it[Keys.SLIDESHOW_ENABLED] = enabled
+        it[Keys.SLIDESHOW_INTERVAL_MIN] = intervalMinutes.coerceIn(1, 240)
+        it[Keys.SLIDESHOW_RANDOM_ORDER] = randomOrder
+    }
+    suspend fun setSlideshowCurrentIndex(index: Int) = context.launcherDataStore.edit { it[Keys.SLIDESHOW_CURRENT_INDEX] = index.coerceAtLeast(0) }
+    suspend fun setFocusPreferences(hideWidgets: Boolean, hideSuggestions: Boolean) = context.launcherDataStore.edit {
+        it[Keys.FOCUS_HIDE_WIDGETS] = hideWidgets
+        it[Keys.FOCUS_HIDE_SUGGESTIONS] = hideSuggestions
+    }
 
     // LT Backup & Restore JSON export/import
     suspend fun exportBackupJson(): String {
