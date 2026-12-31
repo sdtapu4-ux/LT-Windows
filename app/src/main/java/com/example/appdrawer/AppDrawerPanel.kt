@@ -1,6 +1,7 @@
 package com.example.appdrawer
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddToHomeScreen
@@ -68,13 +70,25 @@ fun AppDrawerContent(
     modifier: Modifier = Modifier,
 ) {
     var showHidden by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf("All") }
+    val categories = remember {
+        listOf("All", "Productivity", "Development", "Intelligence", "Gaming", "System", "Workspace", "Media", "Tools", "Personalization")
+    }
 
-    val filteredEntries = remember(searchQuery, installedApps, hiddenPackages, showHidden) {
+    val filteredEntries = remember(searchQuery, installedApps, hiddenPackages, showHidden, selectedCategory) {
         val q = searchQuery.trim().lowercase()
-        val builtIns = WindowType.entries.map { DrawerEntry.BuiltIn(it) }
-        val realApps = installedApps
-            .filter { showHidden || !hiddenPackages.contains(it.packageName) }
-            .map { DrawerEntry.AndroidApp(it) }
+        val builtIns = WindowType.entries
+            .filter {
+                selectedCategory == "All" ||
+                    it.category.equals(selectedCategory, ignoreCase = true) ||
+                    (selectedCategory == "Development" && it.category.equals("Developer", ignoreCase = true))
+            }
+            .map { DrawerEntry.BuiltIn(it) }
+        val realApps = if (selectedCategory == "All") {
+            installedApps
+                .filter { showHidden || !hiddenPackages.contains(it.packageName) }
+                .map { DrawerEntry.AndroidApp(it) }
+        } else emptyList()
         (builtIns + realApps)
             .filter { q.isEmpty() || it.sortLabel.lowercase().contains(q) }
             .sortedBy { it.sortLabel.lowercase() }
@@ -91,6 +105,21 @@ fun AppDrawerContent(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            categories.forEach { cat ->
+                FilterChip(
+                    selected = selectedCategory == cat,
+                    onClick = { selectedCategory = cat },
+                    label = { Text(cat, style = MaterialTheme.typography.labelSmall) },
+                )
+            }
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -101,7 +130,7 @@ fun AppDrawerContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
-            if (hiddenPackages.isNotEmpty()) {
+            if (hiddenPackages.isNotEmpty() && selectedCategory == "All") {
                 FilterChip(
                     selected = showHidden,
                     onClick = { showHidden = !showHidden },

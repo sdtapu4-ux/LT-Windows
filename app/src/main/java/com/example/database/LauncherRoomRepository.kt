@@ -154,4 +154,146 @@ class LauncherRoomRepository(private val db: LauncherDatabase) {
     }
 
     suspend fun clearNearbyTransfers() = db.nearbyTransferDao().clearAll()
+
+    // ==================== ULTIMATE EXPERIENCE 2.0 ====================
+    val officeDocuments: Flow<List<OfficeDocumentEntity>> = db.officeDocumentDao().observeAll()
+    val ebookRecords: Flow<List<EbookRecordEntity>> = db.ebookRecordDao().observeAll()
+    val aiConversations: Flow<List<AiConversationEntity>> = db.aiChatDao().observeConversations()
+    val studioProjects: Flow<List<StudioProjectEntity>> = db.studioProjectDao().observeAll()
+    val gameFavorites: Flow<List<GameFavoriteEntity>> = db.gameFavoriteDao().observeAll()
+    val workspaces: Flow<List<WorkspaceEntity>> = db.workspaceDao().observeAll()
+    val desktopTimeline: Flow<List<DesktopTimelineEntity>> = db.desktopTimelineDao().observeRecent()
+    val diagnosticReports: Flow<List<DiagnosticReportEntity>> = db.diagnosticReportDao().observeAll()
+
+    fun observeAiMessages(convId: String): Flow<List<AiMessageEntity>> = db.aiChatDao().observeMessages(convId)
+
+    suspend fun upsertOfficeDoc(doc: OfficeDocumentEntity) = db.officeDocumentDao().upsert(doc)
+    suspend fun deleteOfficeDoc(id: String) = db.officeDocumentDao().deleteById(id)
+
+    suspend fun upsertEbook(book: EbookRecordEntity) = db.ebookRecordDao().upsert(book)
+    suspend fun deleteEbook(id: String) = db.ebookRecordDao().deleteById(id)
+
+    suspend fun upsertAiConversation(conv: AiConversationEntity) = db.aiChatDao().upsertConversation(conv)
+    suspend fun insertAiMessage(msg: AiMessageEntity) = db.aiChatDao().insertMessage(msg)
+    suspend fun deleteAiConversation(convId: String) {
+        db.aiChatDao().deleteMessages(convId)
+        db.aiChatDao().deleteConversation(convId)
+    }
+
+    suspend fun upsertStudioProject(project: StudioProjectEntity) = db.studioProjectDao().upsert(project)
+    suspend fun deleteStudioProject(id: String) = db.studioProjectDao().deleteById(id)
+
+    suspend fun upsertGameFavorite(game: GameFavoriteEntity) = db.gameFavoriteDao().upsert(game)
+
+    suspend fun ensureDefaultWorkspaces() {
+        if (db.workspaceDao().count() > 0) return
+        val defaults = listOf(
+            WorkspaceEntity(
+                id = "ws_personal",
+                name = "Personal",
+                description = "Everyday balanced Windows-inspired desktop.",
+                isBuiltIn = true,
+                themeMode = "DARK",
+                accentPreset = "BLUE",
+                wallpaperPresetId = "azure",
+                iconSize = "MEDIUM",
+                taskbarAlignment = "CENTER",
+                windowOpacity = 0.97f,
+            ),
+            WorkspaceEntity(
+                id = "ws_study",
+                name = "Study",
+                description = "Calm light reading workspace for Writer, PDF & E-books.",
+                isBuiltIn = true,
+                themeMode = "LIGHT",
+                accentPreset = "EMERALD",
+                wallpaperPresetId = "dawn",
+                iconSize = "MEDIUM",
+                taskbarAlignment = "CENTER",
+                windowOpacity = 0.99f,
+            ),
+            WorkspaceEntity(
+                id = "ws_work",
+                name = "Work",
+                description = "Focused office workspace with left-aligned taskbar.",
+                isBuiltIn = true,
+                themeMode = "DARK",
+                accentPreset = "VIOLET",
+                wallpaperPresetId = "aurora",
+                iconSize = "SMALL",
+                taskbarAlignment = "LEFT",
+                windowOpacity = 0.96f,
+            ),
+            WorkspaceEntity(
+                id = "ws_development",
+                name = "Development",
+                description = "Workspace tailored for Dev Studio, Web Studio & Terminal.",
+                isBuiltIn = true,
+                themeMode = "DARK",
+                accentPreset = "TEAL",
+                wallpaperPresetId = "aurora",
+                iconSize = "SMALL",
+                taskbarAlignment = "LEFT",
+                windowOpacity = 0.95f,
+            ),
+            WorkspaceEntity(
+                id = "ws_entertainment",
+                name = "Entertainment",
+                description = "Relaxed media setup with auto-hiding taskbar.",
+                isBuiltIn = true,
+                themeMode = "DARK",
+                accentPreset = "CORAL",
+                wallpaperPresetId = "sunset",
+                iconSize = "LARGE",
+                taskbarAlignment = "CENTER",
+                taskbarAutoHide = true,
+                windowOpacity = 0.92f,
+            ),
+            WorkspaceEntity(
+                id = "ws_gaming",
+                name = "Gaming",
+                description = "High-contrast dark launcher setup for LT Game Center.",
+                isBuiltIn = true,
+                themeMode = "DARK",
+                accentPreset = "ROSE",
+                wallpaperPresetId = "aurora",
+                iconSize = "SMALL",
+                taskbarAlignment = "CENTER",
+                taskbarAutoHide = true,
+                showDesktopClock = false,
+                windowOpacity = 0.90f,
+            ),
+        )
+        db.workspaceDao().insertAllIgnore(defaults)
+    }
+
+    suspend fun upsertWorkspace(ws: WorkspaceEntity) = db.workspaceDao().upsert(ws)
+    suspend fun deleteCustomWorkspace(id: String) = db.workspaceDao().deleteCustom(id)
+
+    suspend fun logTimeline(category: String, title: String, detail: String = "", snapshotJson: String? = null) {
+        db.desktopTimelineDao().insert(
+            DesktopTimelineEntity(
+                category = category,
+                title = title,
+                detail = detail,
+                snapshotJson = snapshotJson,
+            )
+        )
+    }
+
+    suspend fun deleteTimelineItem(id: Long) = db.desktopTimelineDao().deleteById(id)
+    suspend fun clearTimeline() = db.desktopTimelineDao().clearAll()
+
+    suspend fun saveDiagnosticReport(summary: String, reportText: String, passed: Int, total: Int) {
+        db.diagnosticReportDao().insert(
+            DiagnosticReportEntity(
+                summary = summary,
+                reportText = reportText,
+                passedChecks = passed,
+                totalChecks = total,
+            )
+        )
+    }
+
+    suspend fun clearDiagnosticReports() = db.diagnosticReportDao().clearAll()
 }

@@ -16,13 +16,24 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.browser.LtBrowserController
 import com.example.database.ActivityLogEntity
+import com.example.database.AiConversationEntity
+import com.example.database.AiMessageEntity
 import com.example.database.AppUsageEntity
 import com.example.database.DesktopProfileEntity
+import com.example.database.DesktopTimelineEntity
+import com.example.database.DiagnosticReportEntity
+import com.example.database.EbookRecordEntity
 import com.example.database.FocusSessionEntity
+import com.example.database.GameFavoriteEntity
 import com.example.database.LauncherDatabase
 import com.example.database.LauncherRoomRepository
 import com.example.database.NearbyTransferEntity
+import com.example.database.OfficeDocumentEntity
 import com.example.database.StickyNoteEntity
+import com.example.database.StudioProjectEntity
+import com.example.database.WorkspaceEntity
+import kotlinx.coroutines.flow.Flow
+import org.json.JSONObject
 import com.example.datastore.CalendarEventItem
 import com.example.datastore.ClipboardEntry
 import com.example.datastore.DesktopShortcut
@@ -112,6 +123,23 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val nearbyTransfers: StateFlow<List<NearbyTransferEntity>> = roomRepository.nearbyTransfers
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    // Ultimate Experience 2.0 StateFlows
+    val officeDocuments: StateFlow<List<OfficeDocumentEntity>> = roomRepository.officeDocuments
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val ebookRecords: StateFlow<List<EbookRecordEntity>> = roomRepository.ebookRecords
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val aiConversations: StateFlow<List<AiConversationEntity>> = roomRepository.aiConversations
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val studioProjects: StateFlow<List<StudioProjectEntity>> = roomRepository.studioProjects
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val gameFavorites: StateFlow<List<GameFavoriteEntity>> = roomRepository.gameFavorites
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val workspaces: StateFlow<List<WorkspaceEntity>> = roomRepository.workspaces
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val desktopTimeline: StateFlow<List<DesktopTimelineEntity>> = roomRepository.desktopTimeline
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val diagnosticReports: StateFlow<List<DiagnosticReportEntity>> = roomRepository.diagnosticReports
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val browserController = LtBrowserController(
         context = application,
@@ -136,6 +164,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         seedInitialNotifications()
         viewModelScope.launch {
             roomRepository.ensureDefaultProfiles()
+            roomRepository.ensureDefaultWorkspaces()
             val initial = prefsRepository.settingsFlow.first()
             if (initial.lockOverlayEnabled) {
                 _uiState.update { it.copy(isLockOverlayVisible = true) }
@@ -362,6 +391,9 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             }
             if (type != WindowType.ACTIVITY_CENTER) {
                 roomRepository.logActivity("Apps", "Opened ${type.title}", type.category, "builtin:${type.name}")
+            }
+            if (settings.value.timelineTrackingEnabled && type != WindowType.DESKTOP_TIMELINE) {
+                roomRepository.logTimeline("App", "Opened ${type.title}", type.category)
             }
         }
         _uiState.update { state ->
@@ -657,6 +689,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             val updated = settings.value.desktopShortcuts.filterNot { it.id == id }
             prefsRepository.setDesktopShortcuts(updated)
+            logTimelineIfEnabled("Shortcut", "Removed desktop shortcut")
             showToast("Shortcut removed from desktop")
         }
     }
@@ -675,6 +708,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 folderItems = initialItems,
             )
             prefsRepository.setDesktopShortcuts(current + folder)
+            logTimelineIfEnabled("Shortcut", "Created folder ${folder.label}")
             showToast("Created folder \"${folder.label}\"")
         }
     }
@@ -716,10 +750,14 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     // Settings writers
-    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { prefsRepository.setThemeMode(mode) }
+    fun setThemeMode(mode: ThemeMode) = viewModelScope.launch {
+        prefsRepository.setThemeMode(mode)
+        logTimelineIfEnabled("Theme", "Theme set to ${mode.name}", snapshotJson = buildLayoutSnapshotJson())
+    }
     fun setWallpaperPreset(id: String) = viewModelScope.launch {
         prefsRepository.setWallpaperPreset(id)
         roomRepository.logActivity("Settings", "Wallpaper changed", id)
+        logTimelineIfEnabled("Wallpaper", "Wallpaper preset: $id", snapshotJson = buildLayoutSnapshotJson())
         showToast("Wallpaper updated")
     }
     fun applyCustomWallpaperUri(uri: Uri) = viewModelScope.launch {
@@ -931,6 +969,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         val cur = settings.value
         prefsRepository.setWindowAppearance(profile.windowOpacity, cur.windowCornerRadiusDp, cur.windowShadowEnabled)
         roomRepository.logActivity("Profiles", "Switched profile", profile.name)
+        logTimelineIfEnabled("Profile", "Applied profile: ${profile.name}", profile.description, buildLayoutSnapshotJson())
         showToast("Applied ${profile.name}")
     }
 
@@ -1137,5 +1176,192 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             .setAutoCancel(true)
             .build()
         nm.notify(4102, notif)
+    }
+
+    // ==================== ULTIMATE EXPERIENCE 2.0 ACTIONS ====================
+
+    private fun buildLayoutSnapshotJson(): String {
+        val s = settings.value
+        return JSONObject().apply {
+            put("themeMode", s.themeMode.name)
+            put("accentPreset", s.accentPreset.name)
+            put("wallpaperPresetId", s.wallpaperPresetId)
+            put("iconSize", s.iconSize.name)
+            put("taskbarAlignment", s.taskbarAlignment.name)
+            put("taskbarAutoHide", s.taskbarAutoHide)
+            put("showDesktopClockWidget", s.showDesktopClockWidget)
+            put("windowOpacity", s.windowOpacity.toDouble())
+        }.toString()
+    }
+
+    private fun logTimelineIfEnabled(category: String, title: String, detail: String = "", snapshotJson: String? = null) {
+        if (!settings.value.timelineTrackingEnabled) return
+        viewModelScope.launch {
+            roomRepository.logTimeline(category, title, detail, snapshotJson)
+        }
+    }
+
+    // Office Suite
+    fun upsertOfficeDoc(doc: OfficeDocumentEntity) = viewModelScope.launch {
+        roomRepository.upsertOfficeDoc(doc)
+        logTimelineIfEnabled("Note", "Saved ${doc.docType.lowercase()}: ${doc.title}")
+    }
+    fun deleteOfficeDoc(id: String) = viewModelScope.launch { roomRepository.deleteOfficeDoc(id) }
+
+    // E-book Reader
+    fun upsertEbook(book: EbookRecordEntity) = viewModelScope.launch { roomRepository.upsertEbook(book) }
+    fun deleteEbook(id: String) = viewModelScope.launch { roomRepository.deleteEbook(id) }
+    fun setEbookPreferences(theme: String, fontSizeSp: Float, lineSpacing: Float) = viewModelScope.launch {
+        prefsRepository.setEbookPreferences(theme, fontSizeSp, lineSpacing)
+    }
+
+    // AI Desktop
+    fun observeAiMessages(convId: String): Flow<List<AiMessageEntity>> = roomRepository.observeAiMessages(convId)
+    fun upsertAiConversation(conv: AiConversationEntity) = viewModelScope.launch { roomRepository.upsertAiConversation(conv) }
+    fun insertAiMessage(msg: AiMessageEntity) = viewModelScope.launch { roomRepository.insertAiMessage(msg) }
+    fun deleteAiConversation(convId: String) = viewModelScope.launch { roomRepository.deleteAiConversation(convId) }
+    fun saveAiConfig(onlineEnabled: Boolean, endpointUrl: String, apiKey: String, modelName: String) = viewModelScope.launch {
+        prefsRepository.setAiConfig(onlineEnabled, endpointUrl, apiKey, modelName)
+        showToast(if (onlineEnabled) "AI Online mode configured" else "AI switched to Offline mode")
+    }
+
+    // Dev Studio & Web Studio
+    fun upsertStudioProject(project: StudioProjectEntity) = viewModelScope.launch { roomRepository.upsertStudioProject(project) }
+    fun deleteStudioProject(id: String) = viewModelScope.launch { roomRepository.deleteStudioProject(id) }
+
+    // Game Center
+    fun upsertGameFavorite(game: GameFavoriteEntity) = viewModelScope.launch { roomRepository.upsertGameFavorite(game) }
+
+    // Workspaces
+    fun applyWorkspace(ws: WorkspaceEntity) = viewModelScope.launch {
+        prefsRepository.setActiveWorkspaceId(ws.id)
+        prefsRepository.setThemeMode(runCatching { ThemeMode.valueOf(ws.themeMode) }.getOrDefault(ThemeMode.DARK))
+        prefsRepository.setAccentPreset(runCatching { AccentPreset.valueOf(ws.accentPreset) }.getOrDefault(AccentPreset.BLUE))
+        prefsRepository.setWallpaperPreset(ws.wallpaperPresetId)
+        prefsRepository.setIconSize(runCatching { IconSizePreset.valueOf(ws.iconSize) }.getOrDefault(IconSizePreset.MEDIUM))
+        prefsRepository.setTaskbarAlignment(runCatching { TaskbarAlignment.valueOf(ws.taskbarAlignment) }.getOrDefault(TaskbarAlignment.CENTER))
+        prefsRepository.setTaskbarAutoHide(ws.taskbarAutoHide)
+        prefsRepository.setShowDesktopClock(ws.showDesktopClock)
+        val cur = settings.value
+        prefsRepository.setWindowAppearance(ws.windowOpacity, cur.windowCornerRadiusDp, cur.windowShadowEnabled)
+        roomRepository.logActivity("Workspaces", "Switched workspace", ws.name)
+        logTimelineIfEnabled("Workspace", "Switched to ${ws.name}", ws.description, buildLayoutSnapshotJson())
+        showToast("Workspace: ${ws.name}")
+    }
+
+    fun switchToGamingWorkspace() {
+        val gaming = workspaces.value.firstOrNull { it.id == "ws_gaming" || it.name.equals("Gaming", ignoreCase = true) }
+        if (gaming != null) applyWorkspace(gaming) else showToast("Gaming workspace not found")
+    }
+
+    fun saveCurrentAsWorkspace(name: String, description: String) = viewModelScope.launch {
+        val s = settings.value
+        val ws = WorkspaceEntity(
+            id = "ws_custom_${UUID.randomUUID()}",
+            name = name.trim().ifBlank { "Custom Workspace" },
+            description = description.trim().ifBlank { "Custom launcher workspace" },
+            isBuiltIn = false,
+            themeMode = s.themeMode.name,
+            accentPreset = s.accentPreset.name,
+            wallpaperPresetId = s.wallpaperPresetId,
+            iconSize = s.iconSize.name,
+            taskbarAlignment = s.taskbarAlignment.name,
+            taskbarAutoHide = s.taskbarAutoHide,
+            showDesktopClock = s.showDesktopClockWidget,
+            windowOpacity = s.windowOpacity,
+        )
+        roomRepository.upsertWorkspace(ws)
+        prefsRepository.setActiveWorkspaceId(ws.id)
+        logTimelineIfEnabled("Workspace", "Created workspace: ${ws.name}", ws.description, buildLayoutSnapshotJson())
+        showToast("Saved workspace ${ws.name}")
+    }
+
+    fun saveSnapshotToWorkspace(ws: WorkspaceEntity) = viewModelScope.launch {
+        val s = settings.value
+        val updated = ws.copy(
+            themeMode = s.themeMode.name,
+            accentPreset = s.accentPreset.name,
+            wallpaperPresetId = s.wallpaperPresetId,
+            iconSize = s.iconSize.name,
+            taskbarAlignment = s.taskbarAlignment.name,
+            taskbarAutoHide = s.taskbarAutoHide,
+            showDesktopClock = s.showDesktopClockWidget,
+            windowOpacity = s.windowOpacity,
+            updatedAtMillis = System.currentTimeMillis(),
+        )
+        roomRepository.upsertWorkspace(updated)
+        logTimelineIfEnabled("Workspace", "Updated layout: ${ws.name}", snapshotJson = buildLayoutSnapshotJson())
+        showToast("Updated ${ws.name} layout")
+    }
+
+    fun renameWorkspace(ws: WorkspaceEntity, newName: String, newDesc: String) = viewModelScope.launch {
+        roomRepository.upsertWorkspace(
+            ws.copy(
+                name = newName.ifBlank { ws.name },
+                description = newDesc.ifBlank { ws.description },
+                updatedAtMillis = System.currentTimeMillis(),
+            )
+        )
+    }
+
+    fun updateWorkspaceNotes(ws: WorkspaceEntity, notes: String) = viewModelScope.launch {
+        roomRepository.upsertWorkspace(ws.copy(workspaceNotes = notes, updatedAtMillis = System.currentTimeMillis()))
+        showToast("Workspace notes saved")
+    }
+
+    fun deleteCustomWorkspace(id: String) = viewModelScope.launch {
+        roomRepository.deleteCustomWorkspace(id)
+        if (settings.value.activeWorkspaceId == id) prefsRepository.setActiveWorkspaceId("ws_personal")
+        logTimelineIfEnabled("Workspace", "Deleted custom workspace")
+        showToast("Custom workspace deleted")
+    }
+
+    // Desktop Timeline
+    fun setTimelineTrackingEnabled(enabled: Boolean) = viewModelScope.launch {
+        prefsRepository.setTimelineTrackingEnabled(enabled)
+        showToast(if (enabled) "Timeline tracking enabled" else "Timeline tracking paused")
+    }
+
+    fun restoreTimelineSnapshot(snapshotJson: String) = viewModelScope.launch {
+        runCatching {
+            val obj = JSONObject(snapshotJson)
+            obj.optString("themeMode").takeIf { it.isNotBlank() }?.let {
+                prefsRepository.setThemeMode(runCatching { ThemeMode.valueOf(it) }.getOrDefault(ThemeMode.DARK))
+            }
+            obj.optString("accentPreset").takeIf { it.isNotBlank() }?.let {
+                prefsRepository.setAccentPreset(runCatching { AccentPreset.valueOf(it) }.getOrDefault(AccentPreset.BLUE))
+            }
+            obj.optString("wallpaperPresetId").takeIf { it.isNotBlank() }?.let {
+                prefsRepository.setWallpaperPreset(it)
+            }
+            obj.optString("iconSize").takeIf { it.isNotBlank() }?.let {
+                prefsRepository.setIconSize(runCatching { IconSizePreset.valueOf(it) }.getOrDefault(IconSizePreset.MEDIUM))
+            }
+            obj.optString("taskbarAlignment").takeIf { it.isNotBlank() }?.let {
+                prefsRepository.setTaskbarAlignment(runCatching { TaskbarAlignment.valueOf(it) }.getOrDefault(TaskbarAlignment.CENTER))
+            }
+            if (obj.has("taskbarAutoHide")) prefsRepository.setTaskbarAutoHide(obj.getBoolean("taskbarAutoHide"))
+            if (obj.has("showDesktopClockWidget")) prefsRepository.setShowDesktopClock(obj.getBoolean("showDesktopClockWidget"))
+            if (obj.has("windowOpacity")) {
+                val cur = settings.value
+                prefsRepository.setWindowAppearance(obj.getDouble("windowOpacity").toFloat(), cur.windowCornerRadiusDp, cur.windowShadowEnabled)
+            }
+            showToast("Desktop snapshot restored")
+        }.onFailure {
+            showToast("Could not restore snapshot")
+        }
+    }
+
+    fun deleteTimelineItem(id: Long) = viewModelScope.launch { roomRepository.deleteTimelineItem(id) }
+    fun clearTimeline() = viewModelScope.launch { roomRepository.clearTimeline(); showToast("Timeline cleared") }
+
+    // System Diagnostics
+    fun saveDiagnosticReport(summary: String, reportText: String, passed: Int, total: Int) = viewModelScope.launch {
+        roomRepository.saveDiagnosticReport(summary, reportText, passed, total)
+        logTimelineIfEnabled("App", "Ran System Diagnostics", summary)
+    }
+    fun clearDiagnosticReports() = viewModelScope.launch {
+        roomRepository.clearDiagnosticReports()
+        showToast("Diagnostic history cleared")
     }
 }

@@ -78,6 +78,20 @@ import androidx.compose.material.icons.rounded.TipsAndUpdates
 import androidx.compose.material.icons.rounded.ViewQuilt
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material.icons.rounded.WifiTethering
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.BusinessCenter
+import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material.icons.rounded.EditNote
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.TableChart
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Workspaces
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -178,6 +192,22 @@ enum class WindowType(
     WINDOW_APPEARANCE("Window Transparency", Icons.Rounded.Layers, FluentTeal, category = "Personalization", summary = "Built-in window opacity, corners, shadows & animations"),
     WALLPAPER_SLIDESHOW("Desktop Slideshow", Icons.Rounded.Slideshow, FluentCoral, category = "Personalization", summary = "SAF folder wallpaper slideshow with interval & shuffle"),
     ACTIVITY_CENTER("Activity Center", Icons.Rounded.History, FluentBlueDarkPrimary, category = "System", summary = "Local Room log of launcher apps, notes & settings events"),
+    // Ultimate Experience 2.0 Modules
+    OFFICE_HUB("LT Office Hub", Icons.Rounded.BusinessCenter, FluentBlueDarkPrimary, category = "Productivity", summary = "Unified local hub for Writer, Sheets & Slides"),
+    WRITER("LT Writer", Icons.Rounded.EditNote, FluentBlueDarkPrimary, category = "Productivity", summary = "Rich text document editor with find/replace, export & print"),
+    SHEETS("LT Sheets", Icons.Rounded.TableChart, FluentSuccess, category = "Productivity", summary = "Spreadsheet grid with SUM, AVERAGE, MIN, MAX, COUNT & CSV"),
+    SLIDES("LT Slides", Icons.Rounded.Slideshow, FluentCoral, category = "Productivity", summary = "Presentation builder with images, preview & PDF export"),
+    EBOOK_READER("LT E-book Reader", Icons.Rounded.Book, FluentAmber, category = "Productivity", summary = "Read PDF, EPUB, TXT & Markdown with themes & bookmarks"),
+    AI_DESKTOP("LT AI Desktop", Icons.Rounded.AutoAwesome, FluentPurple, category = "Intelligence", summary = "Offline-first Bengali/English/Banglish assistant + optional BYO key"),
+    DEV_STUDIO("LT Dev Studio", Icons.Rounded.DeveloperMode, FluentTeal, category = "Development", summary = "Local project workspace reusing LT Code Editor & viewers"),
+    WEB_STUDIO("LT Web Studio", Icons.Rounded.Language, FluentCoral, category = "Development", summary = "HTML/CSS/JS live preview sandbox with console & device toggle"),
+    GAME_CENTER("LT Game Center", Icons.Rounded.SportsEsports, FluentPurple, category = "Gaming", summary = "Installed game library, favorites, recent plays & profile"),
+    COMMAND_CENTER("LT Command Center", Icons.Rounded.Dashboard, FluentBlueDarkPrimary, category = "System", summary = "Unified status dashboard & Android settings shortcuts"),
+    WORKSPACE_MANAGER("LT Workspaces", Icons.Rounded.Workspaces, FluentSuccess, category = "Workspace", summary = "Independent Personal, Study, Work, Dev & Gaming workspaces"),
+    STORAGE_ANALYZER("LT Storage Analyzer", Icons.Rounded.DataUsage, FluentAmber, category = "System", summary = "StatFs overview & SAF folder category/duplicate scanner"),
+    SYSTEM_DIAGNOSTICS("LT Diagnostics", Icons.Rounded.HealthAndSafety, FluentTeal, category = "System", summary = "Launcher DB, storage, WebView health checks & TXT report"),
+    NETWORK_MONITOR("LT Network Monitor", Icons.Rounded.NetworkCheck, FluentBlueDarkPrimary, category = "System", summary = "Live ConnectivityManager status, capabilities & history"),
+    DESKTOP_TIMELINE("LT Timeline", Icons.Rounded.Timeline, FluentPurple, category = "Workspace", summary = "Launcher event timeline, export & layout snapshot restore"),
 }
 
 data class DesktopWindow(

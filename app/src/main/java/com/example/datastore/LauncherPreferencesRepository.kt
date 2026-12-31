@@ -213,6 +213,16 @@ data class LauncherSettings(
     val slideshowCurrentIndex: Int = 0,
     val focusHideWidgets: Boolean = true,
     val focusHideSuggestions: Boolean = true,
+    // Ultimate Experience 2.0 Preferences
+    val aiOnlineEnabled: Boolean = false,
+    val aiEndpointUrl: String = "https://api.openai.com/v1/chat/completions",
+    val aiApiKey: String = "",
+    val aiModelName: String = "gpt-4o-mini",
+    val activeWorkspaceId: String = "ws_personal",
+    val timelineTrackingEnabled: Boolean = true,
+    val ebookTheme: String = "DARK", // LIGHT, DARK, SEPIA
+    val ebookFontSizeSp: Float = 16f,
+    val ebookLineSpacing: Float = 1.45f,
 )
 
 fun defaultDesktopShortcuts(): List<DesktopShortcut> = listOf(
@@ -310,6 +320,15 @@ class LauncherPreferencesRepository(private val context: Context) {
         val SLIDESHOW_CURRENT_INDEX = intPreferencesKey("slideshow_current_index")
         val FOCUS_HIDE_WIDGETS = booleanPreferencesKey("focus_hide_widgets")
         val FOCUS_HIDE_SUGGESTIONS = booleanPreferencesKey("focus_hide_suggestions")
+        val AI_ONLINE_ENABLED = booleanPreferencesKey("ai_online_enabled")
+        val AI_ENDPOINT_URL = stringPreferencesKey("ai_endpoint_url")
+        val AI_API_KEY = stringPreferencesKey("ai_api_key")
+        val AI_MODEL_NAME = stringPreferencesKey("ai_model_name")
+        val ACTIVE_WORKSPACE_ID = stringPreferencesKey("active_workspace_id")
+        val TIMELINE_TRACKING_ENABLED = booleanPreferencesKey("timeline_tracking_enabled")
+        val EBOOK_THEME = stringPreferencesKey("ebook_theme")
+        val EBOOK_FONT_SIZE_SP = floatPreferencesKey("ebook_font_size_sp")
+        val EBOOK_LINE_SPACING = floatPreferencesKey("ebook_line_spacing")
     }
 
     val settingsFlow: Flow<LauncherSettings> = context.launcherDataStore.data.map { prefs ->
@@ -392,6 +411,15 @@ class LauncherPreferencesRepository(private val context: Context) {
             slideshowCurrentIndex = prefs[Keys.SLIDESHOW_CURRENT_INDEX] ?: 0,
             focusHideWidgets = prefs[Keys.FOCUS_HIDE_WIDGETS] ?: true,
             focusHideSuggestions = prefs[Keys.FOCUS_HIDE_SUGGESTIONS] ?: true,
+            aiOnlineEnabled = prefs[Keys.AI_ONLINE_ENABLED] ?: false,
+            aiEndpointUrl = prefs[Keys.AI_ENDPOINT_URL] ?: "https://api.openai.com/v1/chat/completions",
+            aiApiKey = prefs[Keys.AI_API_KEY] ?: "",
+            aiModelName = prefs[Keys.AI_MODEL_NAME] ?: "gpt-4o-mini",
+            activeWorkspaceId = prefs[Keys.ACTIVE_WORKSPACE_ID] ?: "ws_personal",
+            timelineTrackingEnabled = prefs[Keys.TIMELINE_TRACKING_ENABLED] ?: true,
+            ebookTheme = prefs[Keys.EBOOK_THEME] ?: "DARK",
+            ebookFontSizeSp = (prefs[Keys.EBOOK_FONT_SIZE_SP] ?: 16f).coerceIn(12f, 28f),
+            ebookLineSpacing = (prefs[Keys.EBOOK_LINE_SPACING] ?: 1.45f).coerceIn(1.1f, 2.2f),
         )
     }
 
@@ -473,6 +501,19 @@ class LauncherPreferencesRepository(private val context: Context) {
     suspend fun setFocusPreferences(hideWidgets: Boolean, hideSuggestions: Boolean) = context.launcherDataStore.edit {
         it[Keys.FOCUS_HIDE_WIDGETS] = hideWidgets
         it[Keys.FOCUS_HIDE_SUGGESTIONS] = hideSuggestions
+    }
+    suspend fun setAiConfig(onlineEnabled: Boolean, endpointUrl: String, apiKey: String, modelName: String) = context.launcherDataStore.edit {
+        it[Keys.AI_ONLINE_ENABLED] = onlineEnabled
+        it[Keys.AI_ENDPOINT_URL] = endpointUrl.trim()
+        it[Keys.AI_API_KEY] = apiKey.trim()
+        it[Keys.AI_MODEL_NAME] = modelName.trim().ifBlank { "gpt-4o-mini" }
+    }
+    suspend fun setActiveWorkspaceId(id: String) = context.launcherDataStore.edit { it[Keys.ACTIVE_WORKSPACE_ID] = id }
+    suspend fun setTimelineTrackingEnabled(enabled: Boolean) = context.launcherDataStore.edit { it[Keys.TIMELINE_TRACKING_ENABLED] = enabled }
+    suspend fun setEbookPreferences(theme: String, fontSizeSp: Float, lineSpacing: Float) = context.launcherDataStore.edit {
+        it[Keys.EBOOK_THEME] = theme
+        it[Keys.EBOOK_FONT_SIZE_SP] = fontSizeSp.coerceIn(12f, 28f)
+        it[Keys.EBOOK_LINE_SPACING] = lineSpacing.coerceIn(1.1f, 2.2f)
     }
 
     // LT Backup & Restore JSON export/import

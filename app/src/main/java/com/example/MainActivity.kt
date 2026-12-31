@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.activitycenter.ActivityCenterApp
+import com.example.aidesktop.AiDesktopApp
 import com.example.appsuggestions.SmartSuggestionsApp
 import com.example.browser.LtBrowserApp
 import com.example.builtinapps.CalculatorApp
@@ -51,13 +52,18 @@ import com.example.builtinapps.ImageViewerApp
 import com.example.builtinapps.NotepadApp
 import com.example.builtinapps.SystemInfoApp
 import com.example.codeeditor.CodeEditorApp
+import com.example.commandcenter.CommandCenterApp
 import com.example.customoverlay.LauncherLockOverlay
 import com.example.customoverlay.LockOverlaySettingsApp
 import com.example.datastore.ThemeMode
 import com.example.desktop.DesktopScreen
 import com.example.desktopprofiles.DesktopProfilesApp
+import com.example.devstudio.DevStudioApp
+import com.example.diagnostics.SystemDiagnosticsApp
+import com.example.ebookreader.EbookReaderApp
 import com.example.fileexplorer.FileExplorerApp
 import com.example.focusmode.FocusModeApp
+import com.example.gamecenter.GameCenterApp
 import com.example.launcher.LauncherViewModel
 import com.example.modules.AppStoreApp
 import com.example.modules.BackupRestoreApp
@@ -76,7 +82,12 @@ import com.example.modules.WidgetsBoardApp
 import com.example.modules.ZipManagerApp
 import com.example.multidisplay.MultiDisplayApp
 import com.example.nearbyshare.NearbyShareApp
+import com.example.networkmonitor.NetworkMonitorApp
 import com.example.notificationcenter.NotificationCenterOverlay
+import com.example.office.OfficeHubApp
+import com.example.office.SheetsApp
+import com.example.office.SlidesApp
+import com.example.office.WriterApp
 import com.example.quicksettings.QuickSettingsOverlay
 import com.example.scanner.ScannerApp
 import com.example.settings.SettingsApp
@@ -85,16 +96,20 @@ import com.example.slideshow.listSlideshowImageUris
 import com.example.smartsearch.SmartSearchApp
 import com.example.startmenu.StartMenuOverlay
 import com.example.stickynotes.StickyNotesApp
+import com.example.storageanalyzer.StorageAnalyzerApp
 import com.example.taskbar.TaskbarBar
 import com.example.terminal.TerminalApp
+import com.example.timeline.DesktopTimelineApp
 import com.example.transparency.WindowTransparencyApp
 import com.example.ui.theme.LocalAcrylicColors
 import com.example.ui.theme.MyApplicationTheme
 import com.example.wallpaper.DesktopWallpaperLayer
+import com.example.webstudio.WebStudioApp
 import com.example.windowmanager.DesktopWindowFrame
 import com.example.windowmanager.SnapLayout
 import com.example.windowmanager.TaskViewOverlay
 import com.example.windowmanager.WindowType
+import com.example.workspaces.WorkspaceManagerApp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -229,6 +244,17 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
     val activityLogs by viewModel.activityLogs.collectAsStateWithLifecycle()
     val focusSessions by viewModel.focusSessions.collectAsStateWithLifecycle()
     val nearbyTransfers by viewModel.nearbyTransfers.collectAsStateWithLifecycle()
+    val officeDocuments by viewModel.officeDocuments.collectAsStateWithLifecycle()
+    val ebookRecords by viewModel.ebookRecords.collectAsStateWithLifecycle()
+    val aiConversations by viewModel.aiConversations.collectAsStateWithLifecycle()
+    val studioProjects by viewModel.studioProjects.collectAsStateWithLifecycle()
+    val gameFavorites by viewModel.gameFavorites.collectAsStateWithLifecycle()
+    val workspaces by viewModel.workspaces.collectAsStateWithLifecycle()
+    val desktopTimeline by viewModel.desktopTimeline.collectAsStateWithLifecycle()
+    val diagnosticReports by viewModel.diagnosticReports.collectAsStateWithLifecycle()
+    val activeWorkspaceName = remember(workspaces, settings.activeWorkspaceId) {
+        workspaces.firstOrNull { it.id == settings.activeWorkspaceId }?.name ?: "Personal"
+    }
     val acrylic = LocalAcrylicColors.current
 
     // Lightweight system broadcast listeners for battery & newly installed/removed apps
@@ -645,6 +671,109 @@ private fun LauncherRootScreen(viewModel: LauncherViewModel) {
                                 logs = activityLogs,
                                 onDeleteItem = { viewModel.deleteActivity(it) },
                                 onClearAll = { viewModel.clearActivities() },
+                            )
+                            // Ultimate Experience 2.0 Modules
+                            WindowType.OFFICE_HUB -> OfficeHubApp(
+                                documents = officeDocuments,
+                                onOpenApp = { viewModel.openWindow(it) },
+                                onDeleteDocument = { viewModel.deleteOfficeDoc(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.WRITER -> WriterApp(
+                                documents = officeDocuments,
+                                onSaveDocument = { viewModel.upsertOfficeDoc(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.SHEETS -> SheetsApp(
+                                documents = officeDocuments,
+                                onSaveDocument = { viewModel.upsertOfficeDoc(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.SLIDES -> SlidesApp(
+                                documents = officeDocuments,
+                                onSaveDocument = { viewModel.upsertOfficeDoc(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.EBOOK_READER -> EbookReaderApp(
+                                books = ebookRecords,
+                                readerTheme = settings.ebookTheme,
+                                fontSizeSp = settings.ebookFontSizeSp,
+                                lineSpacing = settings.ebookLineSpacing,
+                                onUpsertBook = { viewModel.upsertEbook(it) },
+                                onDeleteBook = { viewModel.deleteEbook(it) },
+                                onSetPrefs = { t, sz, sp -> viewModel.setEbookPreferences(t, sz, sp) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.AI_DESKTOP -> AiDesktopApp(
+                                settings = settings,
+                                conversations = aiConversations,
+                                notes = settings.notes,
+                                stickyNotes = stickyNotes,
+                                officeDocs = officeDocuments,
+                                observeMessages = { convId -> viewModel.observeAiMessages(convId) },
+                                onCreateConversation = { viewModel.upsertAiConversation(it) },
+                                onDeleteConversation = { viewModel.deleteAiConversation(it) },
+                                onInsertMessage = { viewModel.insertAiMessage(it) },
+                                onSaveAiConfig = { on, url, key, model -> viewModel.saveAiConfig(on, url, key, model) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.DEV_STUDIO -> DevStudioApp(
+                                projects = studioProjects,
+                                onUpsertProject = { viewModel.upsertStudioProject(it) },
+                                onDeleteProject = { viewModel.deleteStudioProject(it) },
+                                onToast = { viewModel.showToast(it) },
+                                onLogActivity = { title, detail -> viewModel.logActivity("Developer", title, detail) },
+                            )
+                            WindowType.WEB_STUDIO -> WebStudioApp(
+                                projects = studioProjects,
+                                onUpsertProject = { viewModel.upsertStudioProject(it) },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.GAME_CENTER -> GameCenterApp(
+                                installedApps = uiState.installedApps,
+                                gameFavorites = gameFavorites,
+                                appRepository = viewModel.appRepository,
+                                onUpsertGame = { viewModel.upsertGameFavorite(it) },
+                                onLaunchApp = { pkg -> viewModel.launchKey(pkg) },
+                                onSwitchGamingWorkspace = { viewModel.switchToGamingWorkspace() },
+                                onToast = { viewModel.showToast(it) },
+                            )
+                            WindowType.COMMAND_CENTER -> CommandCenterApp(
+                                activeWorkspaceName = activeWorkspaceName,
+                                use24HourClock = settings.use24HourClock,
+                                openWindowCount = uiState.windows.size,
+                                onOpenWindow = { viewModel.openWindow(it) },
+                            )
+                            WindowType.WORKSPACE_MANAGER -> WorkspaceManagerApp(
+                                workspaces = workspaces,
+                                activeWorkspaceId = settings.activeWorkspaceId,
+                                onApplyWorkspace = { viewModel.applyWorkspace(it) },
+                                onSaveCurrentAsWorkspace = { n, d -> viewModel.saveCurrentAsWorkspace(n, d) },
+                                onRenameWorkspace = { ws, n, d -> viewModel.renameWorkspace(ws, n, d) },
+                                onUpdateWorkspaceNotes = { ws, notes -> viewModel.updateWorkspaceNotes(ws, notes) },
+                                onSaveSnapshotToWorkspace = { viewModel.saveSnapshotToWorkspace(it) },
+                                onDeleteCustomWorkspace = { viewModel.deleteCustomWorkspace(it) },
+                            )
+                            WindowType.STORAGE_ANALYZER -> StorageAnalyzerApp()
+                            WindowType.SYSTEM_DIAGNOSTICS -> SystemDiagnosticsApp(
+                                reports = diagnosticReports,
+                                workspaceCount = workspaces.size,
+                                officeDocCount = officeDocuments.size,
+                                openWindowCount = uiState.windows.size,
+                                activeWorkspaceName = activeWorkspaceName,
+                                onSaveReport = { s, r, p, t -> viewModel.saveDiagnosticReport(s, r, p, t) },
+                                onClearReports = { viewModel.clearDiagnosticReports() },
+                            )
+                            WindowType.NETWORK_MONITOR -> NetworkMonitorApp(
+                                nearbyTransfers = nearbyTransfers,
+                            )
+                            WindowType.DESKTOP_TIMELINE -> DesktopTimelineApp(
+                                entries = desktopTimeline,
+                                trackingEnabled = settings.timelineTrackingEnabled,
+                                onToggleTracking = { viewModel.setTimelineTrackingEnabled(it) },
+                                onRestoreSnapshot = { viewModel.restoreTimelineSnapshot(it) },
+                                onDeleteEntry = { viewModel.deleteTimelineItem(it) },
+                                onClearAll = { viewModel.clearTimeline() },
                             )
                         }
                     }
